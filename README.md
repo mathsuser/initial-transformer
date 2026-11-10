@@ -1,0 +1,1 @@
+This project aims at implementing the decoder only transformer from scratch. 

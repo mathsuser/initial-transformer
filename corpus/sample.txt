@@ -1,0 +1,234 @@
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+
+A small model learns from sequences of symbols.
+The blue lantern is beside the old bridge.
+The red lantern is beside the quiet river.
+First observe a token, then predict the next token.
+A question has a context; an answer uses that context.
+Sequence order matters when the next symbol is uncertain.
+Mathematics studies patterns; software executes operations.
+Paris is a city. London is a city. Tokyo is a city.
+one two three four five six seven eight nine ten.
+Repeat, inspect, compare, and verify every tensor shape.
+The fox walked across the field, and the owl watched.
+Small data demonstrates mechanics, not general intelligence.
+

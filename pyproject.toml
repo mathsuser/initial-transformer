@@ -1,0 +1,44 @@
+[project]
+name = "initial-transformer"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "mathsuser", email = "jb.fatima.ezzahra@gmail.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "ipywidgets>=8.1.9",
+    "numpy>=2.4.6",
+    "pandas>=3.1.0",
+    "torch>=2.14.1",
+    "transformers>=5.22.1",
+]
+license = "MIT"
+license-files = ["LICENSE"]
+
+[project.scripts]
+initial-transformer = "initial_transformer:main"
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "initial_transformer"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.3",
+]
+notebooks = [
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.11.2",
+    "nbconvert>=7.17.2",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
