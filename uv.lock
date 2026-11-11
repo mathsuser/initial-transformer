@@ -824,6 +824,7 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pandas" },
+    { name = "psutil" },
     { name = "torch" },
     { name = "transformers" },
 ]
@@ -845,6 +846,7 @@ requires-dist = [
     { name = "ipywidgets", specifier = ">=8.1.9" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "pandas", specifier = ">=3.1.0" },
+    { name = "psutil", specifier = ">=7.2.2" },
     { name = "torch", specifier = ">=2.14.1" },
     { name = "transformers", specifier = ">=5.22.1" },
 ]

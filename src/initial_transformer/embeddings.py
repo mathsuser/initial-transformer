@@ -4,7 +4,7 @@ from torch import nn
 
 
 class TokenEmbedding(nn.Module):
-    def __init__(self, vocab_size, d_model, padding_idx=0, scale=False):
+    def __init__(self, vocab_size, d_model, padding_idx=None, scale=False):
         super().__init__()
         self.embedding = nn.Embedding(vocab_size, d_model, padding_idx=padding_idx)
         self.scale = d_model ** 0.5 if scale else 1.0
