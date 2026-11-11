@@ -26,11 +26,3 @@ def test_training_config_invalid_lr():
     with pytest.raises(ValueError):
         TrainingConfig(learning_rate=0)
 
-def test_cross_config_validation():
-    model_cfg = ModelConfig(vocab_size=50257, max_seq_len=32)
-    data_cfg = DataConfig(context_length=64)
-    training_cfg = TrainingConfig()
-
-    with pytest.raises(ValueError):
-        if data_cfg.context_length > model_cfg.max_seq_len:
-            raise ValueError("context_length cannot exceed model.max_seq_len")        

@@ -2,9 +2,9 @@
 from initial_transformer.tokenizer import tokenize_text, decode_tokens, tokenizer
 from initial_transformer.data import read_corpus, split_corpus, NextTokenDataset
 from initial_transformer.config import ModelConfig, DataConfig, TrainingConfig, RuntimeConfig
-from torch.utils.data import DataLoader 
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import train_steps
+from torch.utils.data import DataLoader 
 import torch.optim as optim
 import torch
 import time
@@ -12,7 +12,22 @@ import psutil
 import os
 
 
-# 0. Read and preprocess the corpus - Build the training and validation datasets
+
+
+# 0. Load the configuration parameters for the model, data, training, and runtime settings
+
+model_config = ModelConfig(vocab_size=len(tokenizer))
+data_config = DataConfig()
+training_config = TrainingConfig()
+runtime_config = RuntimeConfig(device="mps")
+
+## Check the cross-configuration constraint
+if data_config.context_length > model_config.max_seq_len:
+    raise ValueError(
+        "context_length cannot exceed max_seq_len"
+    )
+
+# 1. Read and preprocess the corpus - Build the training and validation datasets
 
 text = "Subtokenization is micro-engineering! I love NLP 🚀."
 print(f"Original text: {text}")
@@ -21,10 +36,10 @@ corpus_path = "corpus/sample.txt"
 corpus = read_corpus(corpus_path)
 print(f"Corpus read from {corpus_path}: {corpus[:50]}...")  # Print the first 50 characters of the corpus
 
-train_corpus, val_corpus = split_corpus(corpus, train_fraction=0.9)
+train_corpus, val_corpus = split_corpus(corpus, train_fraction=data_config.train_fraction)
 
 
-# 1. Tokenize the text
+# 2. Tokenize the text
 
 
 tokenized_train_output = tokenize_text(train_corpus)
@@ -35,16 +50,6 @@ val_ids = tokenized_val_output["input_ids"]
 print(f"Tokenized train output: {train_ids[:10]}...")  # Print the first 10 token IDs of the training set
 print(f"Tokenized validation output: {val_ids[:10]}...")  # Print the first 10 token IDs of the validation set
 
-# 2. Load the configuration parameters for the model, data, training, and runtime settings
-
-model_config = ModelConfig(vocab_size=len(tokenizer))
-data_config = DataConfig()
-training_config = TrainingConfig()
-runtime_config = RuntimeConfig(device="mps")
-print(f"Model Config: {model_config}")
-print(f"Data Config: {data_config}")
-print(f"Training Config: {training_config}")
-print(f"Runtime Config: {runtime_config}")
 
 
 # 3. Build the Build the pairs (input_ids, target_ids) for training and validation : the training examples

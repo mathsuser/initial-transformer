@@ -7,6 +7,7 @@ PS: the pad_id parameter in ModelConfig is not used in the current implementatio
 
 
 from dataclasses import dataclass
+import torch
 
 
 @dataclass # the @dataclass decorator is used to automatically generate special methods like __init__() and __repr__() for the class, making it easier to create and manage configuration objects.
@@ -106,3 +107,11 @@ class RuntimeConfig: # this class defines the configuration parameters for the r
     def __post_init__(self):
         if self.device not in {"auto", "cpu", "cuda", "mps"}:
             raise ValueError("device must be auto, cpu, cuda or mps")
+        # Resolve "auto" to CPU, CUDA or MPs
+        if self.device == "auto":
+            if torch.cuda.is_available():
+                self.device = torch.device("cuda")
+            elif torch.backends.mps.is_available():
+                self.device = torch.device("mps")
+            else:
+                self.device = torch.device("cpu")
