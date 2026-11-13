@@ -6,6 +6,7 @@ from initial_transformer.embeddings import *
 from initial_transformer.feed_forward import *
 from initial_transformer.attention import *
 from initial_transformer.positional_encoding import *
+import torch
 
 def SetUp(): 
     torch.manual_seed(42)
