@@ -101,17 +101,18 @@ class TrainingConfig: # this class defines the configuration parameters for the 
 
 
 @dataclass
-class RuntimeConfig: # this class defines the configuration parameters for the runtime environment
+class RuntimeConfig:
     device: str = "auto"
 
     def __post_init__(self):
         if self.device not in {"auto", "cpu", "cuda", "mps"}:
             raise ValueError("device must be auto, cpu, cuda or mps")
-        # Resolve "auto" to CPU, CUDA or MPs
+
+        # Resolve "auto" to an available device
         if self.device == "auto":
             if torch.cuda.is_available():
-                self.device = torch.device("cuda")
+                self.device = "cuda"
             elif torch.backends.mps.is_available():
-                self.device = torch.device("mps")
+                self.device = "mps"
             else:
-                self.device = torch.device("cpu")
+                self.device = "cpu"
