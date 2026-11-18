@@ -36,7 +36,7 @@ def generate(model, input_ids, max_new_tokens=50, temperature=1.0,
                 kth = torch.topk(next_logits, k, dim=-1).values[:, -1, None]
                 next_logits = next_logits.masked_fill(next_logits < kth, float("-inf"))
             if greedy:
-                next_token = next_logits.argmax(dim=-1, keepdim=True) # greedy sampling : generic text; selects the most probable word
+                next_token = next_logits.argmax(dim=-1, keepdim=True) # greedy decoding : generic text; selects the most probable word
             else:
                 probs = torch.softmax(next_logits, dim=-1)
                 next_token = torch.multinomial(probs, num_samples=1)

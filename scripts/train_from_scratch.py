@@ -1,13 +1,14 @@
 
-from initial_transformer.tokenizer import tokenize_text, decode_tokens, tokenizer
+from initial_transformer.tokenizer import tokenize_text, tokenizer
 from initial_transformer.data import read_corpus, split_corpus, NextTokenDataset
 from initial_transformer.config import ModelConfig, DataConfig, TrainingConfig, RuntimeConfig
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import train_steps
-from initial_transformer.inference import generate
+from pathlib import Path
 from torch.utils.data import DataLoader 
 import torch.optim as optim
 import torch
+from dataclasses import asdict
 import time
 import psutil
 import os
@@ -104,6 +105,7 @@ elif device.type == "mps":
 
 # 8. Train the model WITH tracking
 
+# 8.a Training
 start = time.perf_counter()
 
 history = train_steps(
@@ -115,6 +117,17 @@ history = train_steps(
     log_every=log_every,
     eval_every=eval_every,
     max_val_batches=None
+)
+# 8.b Checkpointing
+
+ckpt = Path("checkpoints/tiny_decoder.pt")
+ckpt.parent.mkdir(parents=True, exist_ok=True)
+torch.save(
+    {
+        "model_state": model.state_dict(),
+        "model_config": asdict(model_config)
+    },
+    ckpt
 )
 
 
@@ -200,21 +213,3 @@ for step, tokens, loss in zip(
     )
 
 
-# 13. Inference
-
-# 13.a Choose a test prompt
-
-test_prompt = "Paris is the capital of "
-# 13.b Convert prompt into tokens using the tokeniser
-prompt_ids = tokenize_text(test_prompt)["input_ids"]
-if not prompt_ids:
-    prompt_ids = [tokenizer.bos_token_id]
-ids = torch.tensor([prompt_ids], dtype=torch.long)
-
-# 13.c  Move input to the same device as the model
-device = next(model.parameters()).device
-ids = ids.to(device)
-
-# 13.d Inference using temperature sampling
-output = generate(model, ids, max_new_tokens=3, temperature=0.5)
-print("sample:", repr(decode_tokens(output[0].tolist())))
