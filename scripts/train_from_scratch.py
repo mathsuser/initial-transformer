@@ -4,6 +4,7 @@ from initial_transformer.data import read_corpus, split_corpus, NextTokenDataset
 from initial_transformer.config import ModelConfig, DataConfig, TrainingConfig, RuntimeConfig
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import train_steps
+from initial_transformer.inference import generate
 from torch.utils.data import DataLoader 
 import torch.optim as optim
 import torch
@@ -197,3 +198,23 @@ for step, tokens, loss in zip(
         f"Tokens seen: {tokens:>8,} | "
         f"Validation loss: {loss:.4f}"
     )
+
+
+# 13. Inference
+
+# 13.a Choose a test prompt
+
+test_prompt = "Paris is the capital of "
+# 13.b Convert prompt into tokens using the tokeniser
+prompt_ids = tokenize_text(test_prompt)["input_ids"]
+if not prompt_ids:
+    prompt_ids = [tokenizer.bos_token_id]
+ids = torch.tensor([prompt_ids], dtype=torch.long)
+
+# 13.c  Move input to the same device as the model
+device = next(model.parameters()).device
+ids = ids.to(device)
+
+# 13.d Inference using temperature sampling
+output = generate(model, ids, max_new_tokens=3, temperature=0.5)
+print("sample:", repr(decode_tokens(output[0].tolist())))

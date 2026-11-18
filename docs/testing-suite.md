@@ -13,3 +13,10 @@ The test suite described in this document concern the set of tests that have bee
     1. The Language-model logits ensures that Shape must equal (B,T,V);
     2. The overarching causal attention test to verify causal attention mask works properly so future tokens cannot leak information backward into earlier tokens;
     3. The gradients and loss computation to verify that the model does nto produce None or Infinite gradients.
+- The test_training tests cover the behaviour behavior of the training process. They include: 
+    1. Backpropagation test to check that  Expected trainable parameters receive gradients;
+    2. Optimizer update test to check that at least one trainable parameter changes after an Adam step;
+    3. Evaluatrion test to check that validation does not update parameters and restores training mode;
+    4. Loss aggregation test ti check that Validation loss is correctly weighted by target-token counts
+
+
