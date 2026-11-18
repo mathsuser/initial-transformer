@@ -118,17 +118,7 @@ history = train_steps(
     eval_every=eval_every,
     max_val_batches=None
 )
-# 8.b Checkpointing
 
-ckpt = Path("checkpoints/tiny_decoder.pt")
-ckpt.parent.mkdir(parents=True, exist_ok=True)
-torch.save(
-    {
-        "model_state": model.state_dict(),
-        "model_config": asdict(model_config)
-    },
-    ckpt
-)
 
 
 # 9. Synchronize accelerator before stopping the timer
@@ -144,7 +134,17 @@ elapsed = time.perf_counter() - start
 # Record final CPU memory
 rss_after = process.memory_info().rss # Measuring process memory rss stands for resident set size
 
+# 8.b Checkpointing
 
+ckpt = Path("checkpoints/tiny_decoder.pt")
+ckpt.parent.mkdir(parents=True, exist_ok=True)
+torch.save(
+    {
+        "model_state": model.state_dict(),
+        "model_config": asdict(model_config)
+    },
+    ckpt
+)
 
 # 10. Report training performance
 # The current setup includes validation time in the reported training time.

@@ -24,10 +24,11 @@ if not path.is_file():
 runtime_config = RuntimeConfig(device="auto")
 device = runtime_config.device
 
+
 try:
     checkpoint = torch.load(
-        "checkpoints/tiny_decoder.pt",
-        map_location="cpu",
+        path,
+        map_location=device,
         weights_only=True
     )
 
