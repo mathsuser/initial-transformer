@@ -28,13 +28,15 @@ device = runtime_config.device
 try:
     checkpoint = torch.load(
         path,
-        map_location=device,
+        map_location="cpu",
         weights_only=True
     )
 
     restored_config = ModelConfig(**checkpoint["model_config"])
     restored_model = DecoderOnlyTransformer(restored_config)
     restored_model.load_state_dict(checkpoint["model_state"])
+    restored_model = restored_model.to(device) 
+    restored_model.eval() # Switch to eval mode to deactivate the dropout used inside the architecture 
 
 except Exception as exc:
     raise RuntimeError(
@@ -42,6 +44,8 @@ except Exception as exc:
     ) from exc
 
 # 2. Inference
+
+torch.manual_seed(41)
 
 # 2.a Choose a test prompt
 
@@ -53,8 +57,8 @@ if not prompt_ids:
 ids = torch.tensor([prompt_ids], dtype=torch.long)
 
 # 2.c  Move input to the same device as the model
-device = next(restored_model.parameters()).device
-ids = ids.to(device)
+
+ids = ids.to(device) # place the prompt on the model's selected device.
 
 # 2.d Inference using temperature sampling
 output = generate(restored_model, ids, max_new_tokens=5, temperature=0.5)
