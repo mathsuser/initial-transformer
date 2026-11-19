@@ -136,8 +136,15 @@ rss_after = process.memory_info().rss # Measuring process memory rss stands for 
 
 # 8.b Checkpointing
 
-ckpt = Path("checkpoints/tiny_decoder.pt")
+# Construct and resolve the checkpoint path
+
+
+
+project_root = Path(__file__).resolve().parent.parent
+ckpt = (project_root / "checkpoints" / "tiny_decoder.pt").resolve()
+
 ckpt.parent.mkdir(parents=True, exist_ok=True)
+
 torch.save(
     {
         "model_state": model.state_dict(),
