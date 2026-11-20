@@ -8,6 +8,7 @@ def train_steps(
     optimizer,
     num_steps,
     val_loader=None,
+    subset_train_loader = None,
     log_every=10,
     eval_every=50,
     max_val_batches=None
@@ -19,6 +20,7 @@ def train_steps(
 
     history = {
         "train_loss": [],
+        "eval_train_loss": [],
         "train_tokens_seen": [],
         "val_loss": [],
         "val_steps": [],
@@ -43,13 +45,14 @@ def train_steps(
         # 3. Optimization
         optimizer.zero_grad(set_to_none=True)
 
-        _, loss = model(x, y)
+        _, loss = model(x, y) # returns a standard torch.Tensor object (specifically, a 0-dimensional scalar tensor).
 
         loss.backward()
         optimizer.step()
 
         # 4. Record training loss
-        train_loss = float(loss.detach().cpu())
+        train_loss = float(loss.detach().cpu()) # Returns a new tensor with the exact same value, but disconnected from PyTorch's computation graph (autograd).
+        # .cpu(): Copies the tensor from GPU memory (e.g., cuda:0) to system RAM (CPU) and returns a CPU tensor.
         history["train_loss"].append(train_loss)
 
         # 5. Count processed training tokens
@@ -66,13 +69,14 @@ def train_steps(
                 f"tokens_seen={tokens_seen:,}"
             )
 
-        # 7. Periodic validation
+        # 7. Periodic evaluation
         if (
             val_loader is not None
             and eval_every is not None
             and (step % eval_every == 0 or step == num_steps)
         ):
 
+            # Validation dataset
             val_loss = evaluate(
                 model,
                 val_loader,
@@ -83,15 +87,24 @@ def train_steps(
             history["val_steps"].append(step)
             history["val_tokens_seen"].append(tokens_seen)
 
+            # Fixed subset of training dataset
+            if subset_train_loader is not None:
+                eval_train_loss = evaluate(
+                    model,
+                    subset_train_loader
+                )
+
+                history["eval_train_loss"].append(eval_train_loss)
+
             print(
                 f"Validation at step {step}: "
-                f"loss={val_loss:.4f}"
+                f"val_loss={val_loss:.4f}"
             )
 
     return history
 
 
-@torch.no_grad()
+@torch.no_grad() # or @torch.inference_mode()
 def evaluate(model, loader, max_batches=None):
 
     was_training = model.training

@@ -5,7 +5,7 @@ from initial_transformer.config import ModelConfig, DataConfig, TrainingConfig, 
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import train_steps
 from pathlib import Path
-from torch.utils.data import DataLoader 
+from torch.utils.data import DataLoader, Subset
 import torch.optim as optim
 import torch
 from dataclasses import asdict
@@ -62,10 +62,35 @@ val_dataset = NextTokenDataset(val_ids, context_length=data_config.context_lengt
 print(f"Training dataset length: {len(train_dataset)}")
 print(f"Validation dataset length: {len(val_dataset)}")
 
+# 3 bis. Construct a subset of train_dataset for train_eval loss calculation
+
+
+
+## Number of training examples to evaluate
+n_eval = min(256, len(train_dataset))
+
+## Create a reproducible random generator
+generator = torch.Generator().manual_seed(42) # Creates a random-number generator with a fixed seed, ensuring reproducible index selection.
+
+## Randomly select indices
+indices = torch.randperm( # Generates a random permutation of the integers from 0 to N-1.
+    len(train_dataset),
+    generator=generator
+)[:n_eval].tolist() # Selects the first n_eval indices from that permutation. Since the permutation is random, this produces a random sample without replacement.
+
+## Construct the subset
+subset_train = Subset(train_dataset, indices)
+
 # 4. Create DataLoaders for training and validation datasets
 
 train_loader = DataLoader(train_dataset, batch_size=data_config.batch_size, shuffle=True)
 val_loader = DataLoader(val_dataset, batch_size=data_config.batch_size, shuffle=False)
+
+subset_train_loader = DataLoader(
+    subset_train,
+    batch_size=data_config.batch_size,
+    shuffle=False
+)
 
 # 5. Instantiate the model, setup device and move model to device 
 
