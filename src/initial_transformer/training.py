@@ -1,5 +1,6 @@
 
 import torch
+import math
 
 
 def train_steps(
@@ -23,8 +24,11 @@ def train_steps(
         "eval_train_loss": [],
         "train_tokens_seen": [],
         "val_loss": [],
+        "val_perplexity": [], # Perplexity is defined to be exponential of loss on validation set
         "val_steps": [],
-        "val_tokens_seen": []
+        "val_tokens_seen": [],
+        "grad_norm": [],
+        "grad_steps": [] # Separate grad_steps becomes useful only when we want to measure gradients at a different frequency or independently of validation.
     }
 
     tokens_seen = 0
@@ -48,6 +52,27 @@ def train_steps(
         _, loss = model(x, y) # returns a standard torch.Tensor object (specifically, a 0-dimensional scalar tensor).
 
         loss.backward()
+
+
+        # Periodic gradient norm tracking
+        if eval_every is not None and (
+            step % eval_every == 0 or step == num_steps
+        ):
+            gradients = [
+                p.grad for p in model.parameters()
+                if p.grad is not None
+            ]
+
+            grad_norm = torch.nn.utils.get_total_norm(
+                gradients,
+                norm_type=2.0
+            ).item()
+
+            history["grad_norm"].append(grad_norm)
+            history["grad_steps"].append(step)
+
+
+
         optimizer.step()
 
         # 4. Record training loss
@@ -84,6 +109,7 @@ def train_steps(
             )
 
             history["val_loss"].append(val_loss)
+            history["val_perplexity"].append(math.exp(val_loss))
             history["val_steps"].append(step)
             history["val_tokens_seen"].append(tokens_seen)
 
@@ -125,7 +151,7 @@ def evaluate(model, loader, max_batches=None):
 
             _, loss = model(x, y)
 
-            # Non-padded: all target positions are valid
+            # Non-padded architecture: all target positions are valid
             n_tokens = y.numel()
 
             total_loss += float(loss) * n_tokens

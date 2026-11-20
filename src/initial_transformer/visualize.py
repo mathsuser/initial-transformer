@@ -6,7 +6,11 @@ def plot_training_history(history):
     train_loss = history.get("train_loss", [])
     val_steps = history.get("val_steps", [])
     val_loss = history.get("val_loss", [])
+    grad_steps = history.get("grad_steps",[])
+    grad_norm = history.get("grad_norm", [])
     eval_train_loss = history.get("eval_train_loss", [])
+            
+        
 
     # Validate required training history
     if not train_loss:
@@ -19,8 +23,11 @@ def plot_training_history(history):
     if eval_train_loss and len(eval_train_loss) != len(val_steps):
         raise ValueError("Training-evaluation losses are not aligned with validation steps.")
 
+    if len(grad_steps) != len(grad_norm):
+        raise ValueError("Gradient steps and norms must have equal lengths.")
+
     # Determine how many plots are available
-    n_plots = 1 + bool(val_loss) + bool(eval_train_loss)
+    n_plots = 1 + bool(val_loss) + bool(eval_train_loss) + bool(grad_norm)
 
     fig, axes = plt.subplots(
         n_plots, 1,
@@ -64,6 +71,12 @@ def plot_training_history(history):
         ax.plot(val_steps, gap, label="Generalisation gap")
         ax.axhline(0, linestyle="--", color="gray")
         ax.set_ylabel("Loss difference")
+        ax.legend()
+
+    if grad_norm:
+        ax = axes[-1]
+        ax.plot(grad_steps, grad_norm, label="Gradient norm")
+        ax.set_ylabel("Gradient norm")
         ax.legend()
 
     # Common formatting

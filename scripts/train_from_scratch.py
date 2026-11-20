@@ -197,16 +197,6 @@ tokens_seen = history["train_tokens_seen"]
 eval_train_losses = history["eval_train_loss"]
 val_losses = history["val_loss"]
 
-# Generalisation gap
-
-generalisation_gap = [
-    val_loss - train_loss
-    for val_loss, train_loss in zip(
-        history["val_loss"],
-        history["eval_train_loss"]
-    )
-]
-
 print(f"\nInitial training loss: {train_losses[0]:.4f}")
 print(f"Final training loss: {train_losses[-1]:.4f}")
 print(f"Total training token positions: {tokens_seen[-1]:,}")
@@ -250,17 +240,24 @@ elif device.type == "mps":
 
 print("\n--- Validation History ---")
 
-for step, tokens, val_loss, train_eval_loss in zip(
+grad_norm_by_step = dict(zip(history["grad_steps"], history["grad_norm"]))
+
+for step, tokens, val_loss, train_eval_loss, val_perplexity in zip(
     history["val_steps"],
     history["val_tokens_seen"],
     history["val_loss"],
-    history["eval_train_loss"]
+    history["eval_train_loss"],
+    history["val_perplexity"],
 ):
+    grad_norm = grad_norm_by_step.get(step)
+    grad_norm_text = f"{grad_norm:.4f}" if grad_norm is not None else "N/A"
     print(
         f"Step {step:>4} | "
         f"Tokens seen: {tokens:>8,} | "
         f"Eval-train loss: {train_eval_loss:.4f} | "
-        f"Validation loss: {val_loss:.4f}"
+        f"Validation loss: {val_loss:.4f} | "
+        f"Validation perplexity: {val_perplexity:.4f} | "
+        f"Gradient norm: {grad_norm_text}"
     )
 
 print("\n---Plotting Training History---")
