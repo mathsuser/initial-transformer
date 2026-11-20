@@ -139,6 +139,7 @@ history = train_steps(
     optimizer=optimizer,
     num_steps=num_steps,
     val_loader=val_loader,
+    subset_train_loader = subset_train_loader,
     log_every=log_every,
     eval_every=eval_every,
     max_val_batches=None
@@ -191,10 +192,14 @@ print(f"Steps/second: {num_steps / elapsed:.2f}")
 # Training metrics
 train_losses = history["train_loss"]
 tokens_seen = history["train_tokens_seen"]
+eval_train_losses = history["eval_train_loss"]
+val_losses = history["val_loss"]
 
 print(f"\nInitial training loss: {train_losses[0]:.4f}")
 print(f"Final training loss: {train_losses[-1]:.4f}")
 print(f"Total training token positions: {tokens_seen[-1]:,}")
+print(f"Final validation loss: {val_losses[-1]:.4f}")
+print(f"Final validation loss on a subset of training data: {eval_train_losses[-1]:.4f}")
 
 print(
     f"Training token positions/second: "
