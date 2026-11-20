@@ -1,0 +1,74 @@
+import matplotlib.pyplot as plt
+
+
+def plot_training_history(history):
+
+    train_loss = history.get("train_loss", [])
+    val_steps = history.get("val_steps", [])
+    val_loss = history.get("val_loss", [])
+    eval_train_loss = history.get("eval_train_loss", [])
+
+    # Validate required training history
+    if not train_loss:
+        raise ValueError("Training loss history is empty.")
+
+    # Validate evaluation-history alignment
+    if len(val_steps) != len(val_loss):
+        raise ValueError("Validation steps and losses must have equal lengths.")
+
+    if eval_train_loss and len(eval_train_loss) != len(val_steps):
+        raise ValueError("Training-evaluation losses are not aligned with validation steps.")
+
+    # Determine how many plots are available
+    n_plots = 1 + bool(val_loss) + bool(eval_train_loss)
+
+    fig, axes = plt.subplots(
+        n_plots, 1,
+        figsize=(8, 3 * n_plots),
+        squeeze=False,
+        constrained_layout=True
+    )
+
+    axes = axes.flatten()
+
+    # Plot 1: Training-step loss
+    steps = range(1, len(train_loss) + 1)
+
+    axes[0].plot(steps, train_loss, label="Training-step loss")
+    axes[0].set_ylabel("Cross-entropy")
+    axes[0].legend()
+
+    # Plot 2: Evaluation losses
+    if val_loss:
+        ax = axes[1]
+
+        ax.plot(val_steps, val_loss, label="Validation loss")
+
+        if eval_train_loss:
+            ax.plot(
+                val_steps,
+                eval_train_loss,
+                label="Training-evaluation loss"
+            )
+
+        ax.set_ylabel("Cross-entropy")
+        ax.legend()
+
+    # Plot 3: Generalisation gap
+    if eval_train_loss:
+        gap = [
+            v - t for v, t in zip(val_loss, eval_train_loss)
+        ]
+
+        ax = axes[2]
+        ax.plot(val_steps, gap, label="Generalisation gap")
+        ax.axhline(0, linestyle="--", color="gray")
+        ax.set_ylabel("Loss difference")
+        ax.legend()
+
+    # Common formatting
+    for ax in axes:
+        ax.set_xlabel("Optimisation step")
+        ax.grid(True)
+
+    return fig

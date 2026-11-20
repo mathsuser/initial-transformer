@@ -4,6 +4,7 @@ from initial_transformer.data import read_corpus, split_corpus, NextTokenDataset
 from initial_transformer.config import ModelConfig, DataConfig, TrainingConfig, RuntimeConfig
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import train_steps
+from initial_transformer.visualize import plot_training_history
 from pathlib import Path
 from torch.utils.data import DataLoader, Subset
 import torch.optim as optim
@@ -12,6 +13,7 @@ from dataclasses import asdict
 import time
 import psutil
 import os
+import matplotlib.pyplot as plt
 
 
 
@@ -195,11 +197,21 @@ tokens_seen = history["train_tokens_seen"]
 eval_train_losses = history["eval_train_loss"]
 val_losses = history["val_loss"]
 
+# Generalisation gap
+
+generalisation_gap = [
+    val_loss - train_loss
+    for val_loss, train_loss in zip(
+        history["val_loss"],
+        history["eval_train_loss"]
+    )
+]
+
 print(f"\nInitial training loss: {train_losses[0]:.4f}")
 print(f"Final training loss: {train_losses[-1]:.4f}")
 print(f"Total training token positions: {tokens_seen[-1]:,}")
 print(f"Final validation loss: {val_losses[-1]:.4f}")
-print(f"Final validation loss on a subset of training data: {eval_train_losses[-1]:.4f}")
+print(f"Final training-evaluation loss: {eval_train_losses[-1]:.4f}")
 
 print(
     f"Training token positions/second: "
@@ -238,15 +250,27 @@ elif device.type == "mps":
 
 print("\n--- Validation History ---")
 
-for step, tokens, loss in zip(
+for step, tokens, val_loss, train_eval_loss in zip(
     history["val_steps"],
     history["val_tokens_seen"],
-    history["val_loss"]
+    history["val_loss"],
+    history["eval_train_loss"]
 ):
     print(
         f"Step {step:>4} | "
         f"Tokens seen: {tokens:>8,} | "
-        f"Validation loss: {loss:.4f}"
+        f"Eval-train loss: {train_eval_loss:.4f} | "
+        f"Validation loss: {val_loss:.4f}"
     )
 
+print("\n---Plotting Training History---")
 
+fig = plot_training_history(history)
+
+project_root = Path(__file__).resolve().parent.parent
+figure = (project_root / "artifacts" / "training_metrics.png").resolve()
+
+figure.parent.mkdir(parents=True, exist_ok=True)
+
+fig.savefig(figure)
+plt.close(fig)
