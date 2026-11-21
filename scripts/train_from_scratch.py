@@ -5,13 +5,12 @@ from initial_transformer.config import ModelConfig, DataConfig, TrainingConfig, 
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import train_steps
 from initial_transformer.visualize import plot_training_history
-from initial_transformer.monitoring import synchronize_device
+from initial_transformer.monitoring import cpu_memory_snapshot
 from pathlib import Path
 from torch.utils.data import DataLoader, Subset
 import torch.optim as optim
 import torch
 from dataclasses import asdict
-import time
 import psutil
 import os
 import matplotlib.pyplot as plt
@@ -110,7 +109,7 @@ optimizer = optim.Adam(model.parameters(), lr=training_config.learning_rate)
 
 # 7. Configure training and performance monitoring
 
-process = psutil.Process(os.getpid())
+
 
 # Read the actual device from the model
 device = next(model.parameters()).device
@@ -120,7 +119,8 @@ log_every = 10
 eval_every = 50
 
 # Record initial CPU memory
-rss_before = process.memory_info().rss
+process = psutil.Process(os.getpid())
+rss_before_mib = cpu_memory_snapshot(process)
 
 
 # Reset CUDA peak memory statistics
@@ -131,7 +131,7 @@ if device.type == "cuda":
 # 8. Train the model WITH tracking
 
 # 8.a Training
-start = time.perf_counter()
+
 
 history = train_steps(
     model=model,
@@ -150,7 +150,7 @@ history = train_steps(
 # 9. Synchronize before recording elapsed time
 
 # Record final CPU memory
-rss_after = process.memory_info().rss # Measuring process memory rss stands for resident set size
+rss_after_mib = cpu_memory_snapshot(process) # Measuring process memory rss stands for resident set size
 
 # 8.b Checkpointing
 
@@ -214,8 +214,8 @@ print(f"Final training-evaluation loss: {eval_train_losses[-1]:.4f}")
 
 
 # CPU memory
-print(f"\nCPU RSS before: {rss_before / 2**20:.1f} MiB")
-print(f"CPU RSS after: {rss_after / 2**20:.1f} MiB")
+print(f"\nCPU RSS before: {rss_before_mib :.1f} MiB")
+print(f"CPU RSS after: {rss_after_mib :.1f} MiB")
 
 
 
