@@ -2,6 +2,9 @@ import torch
 import psutil
 import os
 
+
+
+
 def synchronize_device(device):
     if device.type == "cuda":
         torch.cuda.synchronize(device)
@@ -59,3 +62,14 @@ def accelerator_memory_snapshot(device: torch.device) -> dict[str, float]:
 
     else:
         raise ValueError(f"Unsupported device: {device}")
+
+
+def parameter_breakdown(model):
+    if not isinstance(model, torch.nn.Module):
+        raise TypeError("Expected a torch.nn.Module instance.")
+
+    return {
+        name: param.numel()
+        for name, param in model.named_parameters()
+    }
+    

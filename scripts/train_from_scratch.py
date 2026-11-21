@@ -18,6 +18,8 @@ from dataclasses import asdict
 import psutil
 import os
 import matplotlib.pyplot as plt
+from torchinfo import summary
+
 
 
 
@@ -105,6 +107,10 @@ torch.manual_seed(training_config.seed)
 
 model = DecoderOnlyTransformer(model_config).to(runtime_config.device)
 print(f"Model initialized with {model.parameter_count()} parameters.")
+
+print("\n---Parameters breakdown---")
+# After model initialization
+summary(model, depth=4)
 
 # 6. Initialize Adam AFTER device placement
 optimizer = optim.Adam(model.parameters(), lr=training_config.learning_rate)
