@@ -1,6 +1,8 @@
 
 import torch
 import math
+import time 
+from initial_transformer.monitoring import synchronize_device
 
 
 def train_steps(
@@ -28,12 +30,24 @@ def train_steps(
         "val_steps": [],
         "val_tokens_seen": [],
         "grad_norm": [],
-        "grad_steps": [] # Separate grad_steps becomes useful only when we want to measure gradients at a different frequency or independently of validation.
+        "grad_steps": [], # Separate grad_steps becomes useful only when we want to measure gradients at a different frequency or independently of validation.
+        "train_block_end_steps": [],
+        "train_block_seconds": [],
+        "val_eval_seconds": [],
+        "eval_train_seconds": []
     }
 
     tokens_seen = 0
     iterator = iter(loader)
 
+
+
+    # To measure training, validation and training-subset evaluation independently on MPS, each category needs its own timing boundaries.
+
+
+    synchronize_device(device)
+    train_block_start = time.perf_counter()
+    
     for step in range(1, num_steps + 1):
 
         # 1. Retrieve next batch
@@ -94,38 +108,73 @@ def train_steps(
                 f"tokens_seen={tokens_seen:,}"
             )
 
-        # 7. Periodic evaluation
-        if (
+        
+        should_evaluate = (
             val_loader is not None
             and eval_every is not None
             and (step % eval_every == 0 or step == num_steps)
-        ):
+        )
 
-            # Validation dataset
+        # End the training block before evaluation
+        if should_evaluate or step == num_steps:
+
+            synchronize_device(device)
+
+            block_elapsed = time.perf_counter() - train_block_start
+
+            history["train_block_seconds"].append(block_elapsed)
+            history["train_block_end_steps"].append(step)
+
+        # 7. Periodic evaluation
+        if should_evaluate:
+
+            # Validation timing
+            val_start = time.perf_counter()
+
             val_loss = evaluate(
                 model,
                 val_loader,
                 max_batches=max_val_batches
             )
 
+            synchronize_device(device)
+
+            val_elapsed = time.perf_counter() - val_start
+
+            history["val_eval_seconds"].append(val_elapsed)
+
             history["val_loss"].append(val_loss)
             history["val_perplexity"].append(math.exp(val_loss))
             history["val_steps"].append(step)
             history["val_tokens_seen"].append(tokens_seen)
 
-            # Fixed subset of training dataset
+            # Fixed training-subset evaluation timing
             if subset_train_loader is not None:
+
+                eval_train_start = time.perf_counter()
+
                 eval_train_loss = evaluate(
                     model,
                     subset_train_loader
                 )
 
+                synchronize_device(device)
+
+                eval_train_elapsed = time.perf_counter() - eval_train_start
+
+                history["eval_train_seconds"].append(eval_train_elapsed)
                 history["eval_train_loss"].append(eval_train_loss)
 
             print(
                 f"Validation at step {step}: "
                 f"val_loss={val_loss:.4f}"
             )
+
+            # Start the next training block
+            if step < num_steps:
+                train_block_start = time.perf_counter()
+
+
 
     return history
 

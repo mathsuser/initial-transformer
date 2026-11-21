@@ -5,6 +5,7 @@ from initial_transformer.config import ModelConfig, DataConfig, TrainingConfig, 
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import train_steps
 from initial_transformer.visualize import plot_training_history
+from initial_transformer.monitoring import synchronize_device
 from pathlib import Path
 from torch.utils.data import DataLoader, Subset
 import torch.optim as optim
@@ -121,13 +122,10 @@ eval_every = 50
 # Record initial CPU memory
 rss_before = process.memory_info().rss
 
-# Synchronize accelerator before starting the timer
-if device.type == "cuda":
-    torch.cuda.synchronize(device)
-    torch.cuda.reset_peak_memory_stats(device)
 
-elif device.type == "mps":
-    torch.mps.synchronize()
+# Reset CUDA peak memory statistics
+if device.type == "cuda":
+    torch.cuda.reset_peak_memory_stats(device)
 
 
 # 8. Train the model WITH tracking
@@ -149,15 +147,7 @@ history = train_steps(
 
 
 
-# 9. Synchronize accelerator before stopping the timer
-
-if device.type == "cuda":
-    torch.cuda.synchronize(device)
-
-elif device.type == "mps":
-    torch.mps.synchronize()
-
-elapsed = time.perf_counter() - start
+# 9. Synchronize before recording elapsed time
 
 # Record final CPU memory
 rss_after = process.memory_info().rss # Measuring process memory rss stands for resident set size
@@ -184,33 +174,49 @@ torch.save(
 # 10. Report training performance
 # The current setup includes validation time in the reported training time.
 
-print("\n--- Training Performance ---")
-
-print(f"Device: {device}")
-print(f"Total runtime: {elapsed:.2f} s")
-print(f"Average runtime/step: {elapsed / num_steps:.3f} s")
-print(f"Steps/second: {num_steps / elapsed:.2f}")
-
 # Training metrics
 train_losses = history["train_loss"]
 tokens_seen = history["train_tokens_seen"]
 eval_train_losses = history["eval_train_loss"]
 val_losses = history["val_loss"]
 
+train_seconds = sum(history["train_block_seconds"])
+val_seconds = sum(history["val_eval_seconds"])
+eval_train_seconds = sum(history["eval_train_seconds"])
+measured_seconds = train_seconds + val_seconds + eval_train_seconds
+
+print("\n--- Training Performance ---")
+
+print("\n--- Execution time ---")
+
+print(f"Device: {device}")
+
+# Execution durations
+print(f"Total measured time: {measured_seconds:.2f} s")
+print(f"Training time: {train_seconds:.3f} s")
+print(f"Validation time: {val_seconds:.3f} s")
+print(f"Training-subset evaluation time: {eval_train_seconds:.3f} s")
+
+# Training-only throughput
+print(f"Average training time/step: {train_seconds / num_steps:.3f} s")
+print(f"Training steps/second: {num_steps / train_seconds:.2f}")
+print(f"Training tokens/second: {tokens_seen[-1] / train_seconds:.2f}")
+
+
+
+print("\n--- Training metrics ---")
 print(f"\nInitial training loss: {train_losses[0]:.4f}")
 print(f"Final training loss: {train_losses[-1]:.4f}")
 print(f"Total training token positions: {tokens_seen[-1]:,}")
 print(f"Final validation loss: {val_losses[-1]:.4f}")
 print(f"Final training-evaluation loss: {eval_train_losses[-1]:.4f}")
 
-print(
-    f"Training token positions/second: "
-    f"{tokens_seen[-1] / elapsed:.2f}"
-)
+
 
 # CPU memory
 print(f"\nCPU RSS before: {rss_before / 2**20:.1f} MiB")
 print(f"CPU RSS after: {rss_after / 2**20:.1f} MiB")
+
 
 
 # 11. Report accelerator memory
