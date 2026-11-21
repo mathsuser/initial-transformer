@@ -9,8 +9,9 @@ from initial_transformer.monitoring import (
     cpu_memory_snapshot,
     reset_accelerator_peak_memory,
     accelerator_memory_snapshot,
-    parameter_breakdown
-)
+    parameter_breakdown,
+    estimate_transformer_flops,
+    estimated_flops_per_second)
 from pathlib import Path
 from torch.utils.data import DataLoader, Subset
 import torch.optim as optim
@@ -269,6 +270,41 @@ for step, tokens, val_loss, train_eval_loss, val_perplexity in zip(
 print("\n--- Model parameters breakdown---")
 print(parameter_breakdown(model))
 
+
+# Estimate FLOPs for a single sequence of fixed context length
+flops = estimate_transformer_flops(
+    model,
+    batch_size=1,
+    seq_len=data_config.context_length,
+)
+
+# Number of training sequences processed, including repeated sequences
+total_tokens = tokens_seen[-1]
+T = data_config.context_length
+
+if total_tokens % T != 0:
+    raise ValueError("Training token count is not divisible by context length.")
+
+total_sequences = total_tokens // T
+
+# Total estimated training arithmetic
+total_training_flops = (
+    flops["training_step_estimate"] * total_sequences
+)
+
+# Effective compute throughput
+flops_per_second = estimated_flops_per_second(
+    total_training_flops,
+    train_seconds,
+)
+
+print("\n--- Computational workload ---")
+
+print(f"Forward FLOPs per sequence: {flops['forward_total']:.3e}")
+print(f"Total estimated training FLOPs: {total_training_flops:.3e}")
+print(f"Estimated achieved TFLOP/s: {flops_per_second / 1e12:.3f}")
+
+
 print("\n---Plotting Training History---")
 
 fig = plot_training_history(history)
@@ -280,3 +316,4 @@ figure.parent.mkdir(parents=True, exist_ok=True)
 
 fig.savefig(figure)
 plt.close(fig)
+print(f"Figure saved to: {figure}")

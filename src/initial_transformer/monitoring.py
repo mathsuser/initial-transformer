@@ -112,3 +112,68 @@ def parameter_breakdown(model):
         raise ValueError("Parameter counts do not reconcile.")
 
     return breakdown
+
+
+
+def estimate_transformer_flops(model, batch_size: int, seq_len: int) -> dict:
+    """Estimate matrix-multiplication FLOPs for the current Transformer."""
+
+    if not isinstance(model, torch.nn.Module):
+        raise TypeError("Expected a torch.nn.Module instance.")
+
+    if not hasattr(model, "config"):
+        raise TypeError("Expected a model with a config attribute.")
+
+    if batch_size <= 0 or not 0 < seq_len <= model.config.max_seq_len:
+        raise ValueError("Invalid batch size or sequence length.")
+
+    config = model.config
+
+    B = batch_size
+    T = seq_len
+    D = config.d_model
+    F = config.d_ff
+    V = config.vocab_size
+    L = config.n_layers
+
+    # Q, K, V projections and attention output projection
+    projections = L * 8 * B * T * D**2
+
+    # Attention scores (QK^T) and weighted values (AV)
+    attention_products = L * 4 * B * T**2 * D
+
+    self_attention = projections + attention_products
+
+    # Two linear layers per feed-forward network
+    feed_forward = L * 4 * B * T * D * F
+
+    # Final hidden-state projection to vocabulary logits
+    output_head = 2 * B * T * D * V
+
+    forward_total = self_attention + feed_forward + output_head
+
+    # Approximation: backward matmul work ~= 2 x forward matmul work
+    training_step_estimate = 3 * forward_total
+
+    return {
+        "self_attention": self_attention,
+        "feed_forward": feed_forward,
+        "output_head": output_head,
+        "forward_total": forward_total,
+        "training_step_estimate": training_step_estimate,
+    }
+
+
+
+def estimated_flops_per_second(
+    total_training_flops: int,
+    train_seconds: float
+) -> float:
+
+    if total_training_flops < 0:
+        raise ValueError("FLOPs cannot be negative.")
+
+    if train_seconds <= 0:
+        raise ValueError("Training time must be positive.")
+
+    return total_training_flops / train_seconds
