@@ -5,7 +5,11 @@ from initial_transformer.config import ModelConfig, DataConfig, TrainingConfig, 
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import train_steps
 from initial_transformer.visualize import plot_training_history
-from initial_transformer.monitoring import cpu_memory_snapshot
+from initial_transformer.monitoring import (
+    cpu_memory_snapshot,
+    reset_accelerator_peak_memory,
+    accelerator_memory_snapshot,
+)
 from pathlib import Path
 from torch.utils.data import DataLoader, Subset
 import torch.optim as optim
@@ -124,9 +128,10 @@ rss_before_mib = cpu_memory_snapshot(process)
 
 
 # Reset CUDA peak memory statistics
-if device.type == "cuda":
-    torch.cuda.reset_peak_memory_stats(device)
+# resets the CUDA peak-memory counters before training so that the subsequent measurements refer to the training run.
+# No equivament for mps device. They report current memory allocations, not historical peaks. They do not require resetting peak counters.
 
+reset_accelerator_peak_memory(device)
 
 # 8. Train the model WITH tracking
 
@@ -147,10 +152,14 @@ history = train_steps(
 
 
 
-# 9. Synchronize before recording elapsed time
-
 # Record final CPU memory
 rss_after_mib = cpu_memory_snapshot(process) # Measuring process memory rss stands for resident set size
+
+
+# Record the accelerator memory 
+accelerator_memory = accelerator_memory_snapshot(device)
+
+
 
 # 8.b Checkpointing
 
@@ -171,7 +180,7 @@ torch.save(
     ckpt
 )
 
-# 10. Report training performance
+# 9. Report training performance
 # The current setup includes validation time in the reported training time.
 
 # Training metrics
@@ -219,30 +228,12 @@ print(f"CPU RSS after: {rss_after_mib :.1f} MiB")
 
 
 
-# 11. Report accelerator memory
+# 10. Report accelerator memory
 
-if device.type == "cuda":
-    print(
-        f"Peak GPU allocated: "
-        f"{torch.cuda.max_memory_allocated(device) / 2**20:.1f} MiB"
-    )
-    print(
-        f"Peak GPU reserved: "
-        f"{torch.cuda.max_memory_reserved(device) / 2**20:.1f} MiB"
-    )
+for metric, value in accelerator_memory.items():
+    print(f"{metric}: {value:.1f} MiB")
 
-elif device.type == "mps":
-    print(
-        f"MPS tensor memory: "
-        f"{torch.mps.current_allocated_memory() / 2**20:.1f} MiB"
-    )
-    print(
-        f"MPS driver memory: "
-        f"{torch.mps.driver_allocated_memory() / 2**20:.1f} MiB"
-    )
-
-
-# 12. Report validation history
+# 11. Report validation history
 
 print("\n--- Validation History ---")
 
