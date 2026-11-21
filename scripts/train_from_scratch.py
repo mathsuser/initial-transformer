@@ -9,6 +9,7 @@ from initial_transformer.monitoring import (
     cpu_memory_snapshot,
     reset_accelerator_peak_memory,
     accelerator_memory_snapshot,
+    parameter_breakdown
 )
 from pathlib import Path
 from torch.utils.data import DataLoader, Subset
@@ -262,6 +263,11 @@ for step, tokens, val_loss, train_eval_loss, val_perplexity in zip(
         f"Validation perplexity: {val_perplexity:.4f} | "
         f"Gradient norm: {grad_norm_text}"
     )
+
+# parameters breakdown
+
+print("\n--- Model parameters breakdown---")
+print(parameter_breakdown(model))
 
 print("\n---Plotting Training History---")
 

@@ -68,8 +68,47 @@ def parameter_breakdown(model):
     if not isinstance(model, torch.nn.Module):
         raise TypeError("Expected a torch.nn.Module instance.")
 
-    return {
-        name: param.numel()
-        for name, param in model.named_parameters()
+    breakdown = {
+        "token_embeddings": 0,
+        "positional_encoding": 0,
+        "self_attention": 0,
+        "feed_forward": 0,
+        "layer_norm": 0,
+        "output_head": 0,
     }
-    
+
+    for name, param in model.named_parameters():
+
+        if name.startswith("tokens."):
+            component = "token_embeddings"
+
+        elif name.startswith("positions."):
+            component = "positional_encoding"
+
+        elif ".self_attn." in name:
+            component = "self_attention"
+
+        elif ".ffn." in name:
+            component = "feed_forward"
+
+        elif (
+            ".ln1." in name
+            or ".ln2." in name
+            or name.startswith("final_norm.")
+        ):
+            component = "layer_norm"
+
+        elif name.startswith("lm_head."):
+            component = "output_head"
+
+        else:
+            raise ValueError(f"Unclassified parameter: {name}")
+
+        breakdown[component] += param.numel()
+
+    if sum(breakdown.values()) != sum(
+        p.numel() for p in model.parameters()
+    ):
+        raise ValueError("Parameter counts do not reconcile.")
+
+    return breakdown
