@@ -127,8 +127,8 @@ optimizer = optim.Adam(model.parameters(), lr=training_config.learning_rate)
 device = next(model.parameters()).device
 
 num_steps = training_config.num_steps
-log_every = 10
-eval_every = 50
+log_every = training_config.log_every
+eval_every = training_config.eval_every
 
 # Record initial CPU memory
 process = psutil.Process(os.getpid())

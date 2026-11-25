@@ -86,6 +86,8 @@ class TrainingConfig: # this class defines the configuration parameters for the 
     learning_rate: float = 1e-3
     num_steps: int = 200
     seed: int = 42
+    eval_every: int = 50
+    log_every: int = 10
 
     def __post_init__(self):
         if self.learning_rate <= 0:
@@ -96,6 +98,10 @@ class TrainingConfig: # this class defines the configuration parameters for the 
 
         if self.seed < 0:
             raise ValueError("seed must be non-negative")
+        if self.eval_every <= 0:
+            raise ValueError("eval_every must be non-negative")
+        if self.log_every <= 0:
+             raise ValueError("log_every must be positive")
 
 
 
@@ -116,3 +122,28 @@ class RuntimeConfig:
                 self.device = "mps"
             else:
                 self.device = "cpu"
+
+
+@dataclass
+class InferenceConfig:
+    max_new_tokens: int = 50
+    temperature: float = 1.0
+    top_k: int | None = None
+    eos_id: int | None = None
+    greedy: bool = False
+    seed: int = 42
+
+    def __post_init__(self):
+        if self.max_new_tokens < 0:
+            raise ValueError("max_new_tokens must be non-negative")
+
+        if self.temperature <= 0:
+            raise ValueError("temperature must be positive")
+
+        if self.top_k is not None and self.top_k <= 0:
+            raise ValueError("top_k must be positive")
+
+        if self.eos_id is not None and self.eos_id < 0:
+            raise ValueError("eos_id must be non-negative")
+        if self.seed is not None and self.seed < 0:
+            raise ValueError("seed must be non-negative") 

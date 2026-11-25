@@ -1,7 +1,11 @@
 
 from initial_transformer.tokenizer import tokenize_text, decode_tokens, tokenizer
 from initial_transformer.inference import generate
-from initial_transformer.config import ModelConfig, RuntimeConfig
+from initial_transformer.config import (
+    ModelConfig,
+    RuntimeConfig,
+    InferenceConfig,
+)
 from initial_transformer.model import DecoderOnlyTransformer
 from pathlib import Path
 import torch
@@ -45,21 +49,44 @@ except Exception as exc:
 
 # 2. Inference
 
-torch.manual_seed(41)
+# 2.a Setup the Inference workflow
 
-# 2.a Choose a test prompt
+inference_config = InferenceConfig(
+    max_new_tokens=10,
+    temperature=0.5,
+    top_k=None,
+    eos_id=None,
+    greedy=False,
+    seed=42,
+)
+if inference_config.seed is not None:
+    torch.manual_seed(inference_config.seed)
+
+# 2.b Choose a test prompt
 
 test_prompt = "Paris is the capital of "
-# 2.b Convert prompt into tokens using the tokeniser
+
+
+# 2.c Convert prompt into tokens using the tokeniser
+
 prompt_ids = tokenize_text(test_prompt)["input_ids"]
 if not prompt_ids:
     prompt_ids = [tokenizer.bos_token_id]
 ids = torch.tensor([prompt_ids], dtype=torch.long)
 
-# 2.c  Move input to the same device as the model
+# 2.d  Move input to the same device as the model
 
 ids = ids.to(device) # place the prompt on the model's selected device.
 
 # 2.d Inference using temperature sampling
-output = generate(restored_model, ids, max_new_tokens=5, temperature=0.5)
+output = generate(
+    restored_model,
+    ids,
+    max_new_tokens=inference_config.max_new_tokens,
+    temperature=inference_config.temperature,
+    top_k=inference_config.top_k,
+    eos_id=inference_config.eos_id,
+    greedy=inference_config.greedy
+)
+
 print("sample:", repr(decode_tokens(output[0].tolist())))
