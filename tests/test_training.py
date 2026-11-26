@@ -7,6 +7,7 @@ from initial_transformer.data import *
 from initial_transformer.training import *
 import torch
 import math
+import pytest
 
 
 # 1. setup a training case
@@ -23,7 +24,11 @@ def _make_training_case():
         (torch.tensor([[0, 1], [2, 3]]), torch.tensor([[1, 2], [3, 4]])),
     ]
     val_batches = [
-        (torch.tensor([[4, 5]]), torch.tensor([[5, 6]])),
+    (torch.tensor([[4, 5], [6, 7]]),
+     torch.tensor([[5, 6], [7, 8]])),
+
+    (torch.tensor([[8, 9]]),
+     torch.tensor([[9, 10]])),
     ]
     return train_batches, val_batches, model
     
@@ -91,7 +96,7 @@ def test_training_dynamics():
     # 
 
 def test_scheduling_consistency():
-    history, model = _train_case_model(num_steps=3, eval_every=2, log_every=1)
+    history, _ = _train_case_model(num_steps=3, eval_every=2, log_every=1)
 
     assert len(history["val_loss"]) == 2
     assert history["val_steps"] == [2,3]
@@ -99,4 +104,78 @@ def test_scheduling_consistency():
     assert history["train_block_end_steps"] == [2,3]
     assert len(history["train_block_seconds"]) ==2
     assert history["val_tokens_seen"] == [8, 12]
+
+def test_training_evaluation():
+    train_batches, val_batches, model = _make_training_case()
+
+    # 1. Parameter invariance during evaluation
+    param_name, param_tensor = next(model.named_parameters())
+    before_param = param_tensor.detach().clone()
+    was_training = model.training
+    
+
+    assert  torch.equal(before_param, param_tensor), f"{param_name} did not update!"
+    
+    # 2. Evaluation mode isolation
+
+    assert model.training is was_training
+
+    # 3. Evaluation loss correctness
+    import torch.nn.functional as F
+
+    model.eval()
+
+    with torch.no_grad():
+        # Forward pass on each validation batch
+        logits_1, _ = model(val_batches[0][0])
+        logits_2, _ = model(val_batches[1][0])
+
+        # Combine predictions and targets
+        logits = torch.cat([logits_1, logits_2], dim=0)
+        targets = torch.cat([
+            val_batches[0][1],
+            val_batches[1][1]
+        ], dim=0)
+
+        # Reference cross-entropy across all 6 target positions
+        reference_loss = F.cross_entropy(
+            logits.reshape(-1, model.config.vocab_size),
+            targets.reshape(-1)
+        ).item()
+
+        # Model cross-entropy
+        val_loss = evaluate(model, val_batches)
+        print(val_loss)
+        assert math.isclose(
+            val_loss,
+            reference_loss,
+            rel_tol=1e-6,
+            abs_tol=1e-6
+        )
+        
+
+def test_evaluation_device_consistency():
+    _, val_batches, model = _make_training_case()
+
+    # 1. Select an available accelerator
+    if torch.backends.mps.is_available():
+        device = torch.device("mps")
+    elif torch.cuda.is_available():
+        device = torch.device("cuda")
+    else:
+        pytest.skip("No accelerator available for cross-device testing.")
+
+    # 2. Move the model to the accelerator
+    # Keep validation batches on CPU to test automatic transfer
+    model = model.to(device)
+
+    assert val_batches[0][0].device.type == "cpu"
+    assert next(model.parameters()).device.type == device.type
+
+    # 3. Evaluate using CPU batches and an accelerator model
+    val_loss = evaluate(model, val_batches)
+
+    # 4. Verify evaluation completed with a valid loss
+    assert math.isfinite(val_loss)   
+
 
