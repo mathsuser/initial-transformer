@@ -28,9 +28,9 @@ def _make_training_case():
     return train_batches, val_batches, model
     
 
-def _train_case_model():
+def _train_case_model(num_steps=3, eval_every=1,log_every=1):
     train_batches, val_batches, model = _make_training_case()
-    train_cfg = TrainingConfig(num_steps=3, eval_every=1,log_every=1)
+    train_cfg = TrainingConfig(num_steps=num_steps, eval_every=eval_every,log_every=log_every)
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     
     # Run training loop
@@ -90,9 +90,13 @@ def test_training_dynamics():
 
     # 
 
-
-
 def test_scheduling_consistency():
-    return 0
+    history, model = _train_case_model(num_steps=3, eval_every=2, log_every=1)
 
+    assert len(history["val_loss"]) == 2
+    assert history["val_steps"] == [2,3]
+    assert history["grad_steps"] == [2,3]
+    assert history["train_block_end_steps"] == [2,3]
+    assert len(history["train_block_seconds"]) ==2
+    assert history["val_tokens_seen"] == [8, 12]
 

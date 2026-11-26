@@ -22,5 +22,5 @@ The test suite described in this document concern the set of tests that have bee
     1. tests for the numerical stability during training;
     2. tests for the correctness of the optimisation procedure;
     3. Token counting;
-    
+    4. tests to establisgh the consistency of the scheduling;
 
