@@ -59,8 +59,8 @@ inference_config = InferenceConfig(
     greedy=False,
     seed=42,
 )
-if inference_config.seed is not None:
-    torch.manual_seed(inference_config.seed)
+
+torch.manual_seed(inference_config.seed)
 
 # 2.b Choose a test prompt
 

@@ -148,7 +148,7 @@ reset_accelerator_peak_memory(device)
 
 history = train_steps(
     model=model,
-    loader=train_loader,
+    train_loader=train_loader,
     optimizer=optimizer,
     num_steps=num_steps,
     val_loader=val_loader,

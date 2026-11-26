@@ -3,11 +3,18 @@ import torch
 import math
 import time 
 from initial_transformer.monitoring import synchronize_device
+from torch.utils.data import DataLoader
+
+def _validate_optimiser(optimizer: torch.optim.Optimizer) -> None:
+    if not isinstance(optimizer, torch.optim.Optimizer):
+        raise TypeError(
+            f"optimiser must be a torch.optim.Optimizer, got {type(optimizer).__name__}"
+        )
 
 
 def train_steps(
     model,
-    loader,
+    train_loader,
     optimizer,
     num_steps,
     val_loader=None,
@@ -38,13 +45,12 @@ def train_steps(
     }
 
     tokens_seen = 0
-    iterator = iter(loader)
+    iterator = iter(train_loader)
 
 
-
+    # Validate optimizer and data loaders 
+    _validate_optimiser(optimizer)
     # To measure training, validation and training-subset evaluation independently on MPS, each category needs its own timing boundaries.
-
-
     synchronize_device(device)
     train_block_start = time.perf_counter()
     
@@ -52,10 +58,18 @@ def train_steps(
 
         # 1. Retrieve next batch
         try:
-            x, y = next(iterator)
+            batch = next(iterator)
         except StopIteration:
-            iterator = iter(loader)
-            x, y = next(iterator)
+            iterator = iter(train_loader)
+            try:
+                batch = next(iterator)
+            except StopIteration as exc:
+                raise ValueError(
+                    f"train_loader could not supply a batch at step {step}. "
+                    "Provide enough batches for num_steps or a loader that can restart."
+                ) from exc
+
+        x, y = batch
 
         # 2. Transfer batch to model device
         x, y = x.to(device), y.to(device)

@@ -18,5 +18,9 @@ The test suite described in this document concern the set of tests that have bee
     2. Optimizer update test to check that at least one trainable parameter changes after an Adam step;
     3. Evaluatrion test to check that validation does not update parameters and restores training mode;
     4. Loss aggregation test ti check that Validation loss is correctly weighted by target-token counts
-
+- The test_training suite aims at establishing the correct behaviour of the training workflow. It includes: 
+    1. tests for the numerical stability during training;
+    2. tests for the correctness of the optimisation procedure;
+    3. Token counting;
+    
 

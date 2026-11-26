@@ -135,7 +135,7 @@ class InferenceConfig:
 
     def __post_init__(self):
         if self.max_new_tokens < 0:
-            raise ValueError("max_new_tokens must be non-negative")
+            raise ValueError("max_new_tokens must be positive")
 
         if self.temperature <= 0:
             raise ValueError("temperature must be positive")
@@ -145,5 +145,5 @@ class InferenceConfig:
 
         if self.eos_id is not None and self.eos_id < 0:
             raise ValueError("eos_id must be non-negative")
-        if self.seed is not None and self.seed < 0:
+        if self.seed < 0:
             raise ValueError("seed must be non-negative") 
