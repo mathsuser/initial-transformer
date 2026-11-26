@@ -106,19 +106,47 @@ def test_scheduling_consistency():
     assert history["val_tokens_seen"] == [8, 12]
 
 def test_training_evaluation():
-    train_batches, val_batches, model = _make_training_case()
+    _, val_batches, model = _make_training_case()
 
     # 1. Parameter invariance during evaluation
-    param_name, param_tensor = next(model.named_parameters())
-    before_param = param_tensor.detach().clone()
+    before_params = {
+        name: param.detach().clone()
+        for name, param in model.named_parameters()
+    }
+
     was_training = model.training
-    
 
-    assert  torch.equal(before_param, param_tensor), f"{param_name} did not update!"
-    
     # 2. Evaluation mode isolation
+    # Observe model mode and gradient tracking DURING forward passes
+    observed_states = []
 
+    def check_evaluation_mode(module, inputs):
+        observed_states.append(
+            (module.training, torch.is_grad_enabled())
+        )
+
+    hook = model.register_forward_pre_hook(check_evaluation_mode)
+
+    try:
+        val_loss = evaluate(model, val_batches)
+    finally:
+        hook.remove()
+
+    # Evaluation must disable training mode and gradient tracking
+    assert len(observed_states) == len(val_batches)
+    assert all(
+        not training and not grad_enabled
+        for training, grad_enabled in observed_states
+    )
+
+    # Original training mode must be restored
     assert model.training is was_training
+
+    # Model parameters must remain unchanged
+    for name, param in model.named_parameters():
+        assert torch.equal(before_params[name], param), (
+            f"Parameter '{name}' changed during evaluation."
+        )
 
     # 3. Evaluation loss correctness
     import torch.nn.functional as F
@@ -126,32 +154,28 @@ def test_training_evaluation():
     model.eval()
 
     with torch.no_grad():
-        # Forward pass on each validation batch
         logits_1, _ = model(val_batches[0][0])
         logits_2, _ = model(val_batches[1][0])
 
-        # Combine predictions and targets
         logits = torch.cat([logits_1, logits_2], dim=0)
         targets = torch.cat([
             val_batches[0][1],
             val_batches[1][1]
         ], dim=0)
 
-        # Reference cross-entropy across all 6 target positions
         reference_loss = F.cross_entropy(
             logits.reshape(-1, model.config.vocab_size),
             targets.reshape(-1)
         ).item()
 
-        # Model cross-entropy
-        val_loss = evaluate(model, val_batches)
-        print(val_loss)
-        assert math.isclose(
-            val_loss,
-            reference_loss,
-            rel_tol=1e-6,
-            abs_tol=1e-6
-        )
+    model.train(was_training)
+
+    assert math.isclose(
+        val_loss,
+        reference_loss,
+        rel_tol=1e-6,
+        abs_tol=1e-6
+    )
         
 
 def test_evaluation_device_consistency():
