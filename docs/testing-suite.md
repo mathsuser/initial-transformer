@@ -27,5 +27,6 @@ The test suite described in this document concern the set of tests that have bee
 
 - The test_monitoring tests the framework that measures model size, computational workload, execution time, memory consumption and training dynamics for the decoder-only Transformer. It includes:
     1. Timing correctness tests that check that training, validation and training-subset evaluation durations are non-negative, recorded at the correct steps, and kept separate;
-    
+    2. Logging frequency test establishing the correctness of the console logging frequency and the independence of training metrics and logging frequency;
+    3. device synchronisation test to make sure the synchornize_device module is invoked at the required timing boundaries so asynchronous accelerator work is completed before elapsed time is recorded;
 

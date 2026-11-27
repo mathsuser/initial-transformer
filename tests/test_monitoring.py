@@ -66,12 +66,7 @@ def test_timing_correctness(monkeypatch):
         timestamp = original_clock()
         events.append(("clock", timestamp))
         return timestamp
-
-    monkeypatch.setattr(
-        training_module.time,
-        "perf_counter",
-        record_clock
-    )
+    
     # 2. Observe validation execution
 
     original_evaluate = training_module.evaluate
@@ -86,14 +81,19 @@ def test_timing_correctness(monkeypatch):
 
     from types import SimpleNamespace
 
+    # Replace the clock reference used by training.py
     monkeypatch.setattr(
         training_module,
         "time",
         SimpleNamespace(perf_counter=record_clock)
     )
 
-    
-
+    # Replace the evaluate reference used by training.py
+    monkeypatch.setattr(
+        training_module,
+        "evaluate",
+        record_evaluate
+)
 
 
     num_steps, eval_every, log_every = 3, 2, 2
@@ -145,5 +145,78 @@ def test_timing_correctness(monkeypatch):
         assert timer_start <= start <= end <= timer_end
 
 
+def test_logging_frequency(capsys):
+    # checks that logging skips step 3 while training history still records all five steps. 
+    num_steps, log_every = 5, 2
+    history, _ = _train_case_model(
+        num_steps=num_steps,
+        eval_every=2,
+        log_every=log_every,
+    )
+    output = capsys.readouterr().out
+    logged_steps = [
+        int(line.split()[1].split("/")[0])
+        for line in output.splitlines()
+        if line.startswith("Step ")
+    ]
+
+    assert logged_steps == [1, 2, 4, 5]
+    assert len(history["train_loss"]) == num_steps
+    assert len(history["train_tokens_seen"]) == num_steps
+
+
+def test_device_synchronisation(monkeypatch):
+    # 	Device synchronisation	test 
+    # synchronize_device() is invoked at the required timing boundaries, 
+    # so asynchronous accelerator work is completed before elapsed time is recorded
+    import initial_transformer.training as training_module
+    events = []
+    fake_clock = iter([10.0, 12.5, 20.0, 21.0, 23.0, 25.0, 28.0, 30])  # Distinct timestamps for start/end
 
     
+    def fake_sync(device):
+        events.append(("sync", str(device)))
+
+    def fake_perf_counter():
+            events.append(("timer",))
+            return next(fake_clock)    
+
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        training_module,
+        "time",
+        SimpleNamespace(perf_counter=fake_perf_counter)
+    )
+    
+
+    
+
+    def fake_val_step(*args, **kwargs):
+        events.append(("val_work",))
+        return 1.0
+
+    # Patch sync, timer, and phase functions
+    monkeypatch.setattr(training_module, "synchronize_device", fake_sync)
+    monkeypatch.setattr(time, "perf_counter", fake_perf_counter)
+    monkeypatch.setattr(training_module, "evaluate", fake_val_step) 
+
+
+    num_steps, eval_every, log_every = 3, 2, 2
+    history, _ = _train_case_model(num_steps=num_steps, eval_every=eval_every, log_every=log_every)
+
+    # Extract event types
+    event_types = [event[0] for event in events]
+
+    # Define expected sequence
+
+    expected_events = [
+    "sync", "timer",
+    "sync", "timer",
+    "timer", "val_work", "sync", "timer",
+    "timer",
+    "sync", "timer",
+    "timer", "val_work", "sync", "timer"
+]
+    assert event_types == expected_events
+
