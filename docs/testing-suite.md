@@ -25,3 +25,7 @@ The test suite described in this document concern the set of tests that have bee
     4. tests to establish the consistency of the scheduling;
     5. tests evaluating the correctness of evaluate behavior namely device consistency, Parameter invariance during evaluation, evaluation behaviour and evaluation loss correctness;
 
+- The test_monitoring tests the framework that measures model size, computational workload, execution time, memory consumption and training dynamics for the decoder-only Transformer. It includes:
+    1. Timing correctness tests that check that training, validation and training-subset evaluation durations are non-negative, recorded at the correct steps, and kept separate;
+    
+

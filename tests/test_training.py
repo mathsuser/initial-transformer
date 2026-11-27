@@ -1,6 +1,6 @@
 # From root directory, run the following command to execute the test:
 # python -m pytest tests/test_training.py -v
-# To be completed
+
 from initial_transformer.model import *
 from initial_transformer.config import ModelConfig, TrainingConfig
 from initial_transformer.data import *
