@@ -40,3 +40,5 @@ The test suite described in this document concern the set of tests that have bee
     4. Context-window handling test that verifies that generation respects max_seq_len;
     5. EOS termination test that verifies that generation stops when the end-of-sequence token is produced;
     6. Model-mode preservation testing that verifies that inference disables gradient tracking and restores the original model mode.
+- The test_visualize tests the correctness of training-history plots, step alignment, optional metrics, and input validation.
+- The test_integration tests the actual Transformer, not a controlled fake model. The test uses a small token-ID dataset and verifies the complete dataset → training → validation → autoregressive generation cycle.
