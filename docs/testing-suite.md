@@ -29,4 +29,8 @@ The test suite described in this document concern the set of tests that have bee
     1. Timing correctness tests that check that training, validation and training-subset evaluation durations are non-negative, recorded at the correct steps, and kept separate;
     2. Logging frequency test establishing the correctness of the console logging frequency and the independence of training metrics and logging frequency;
     3. device synchronisation test to make sure the synchornize_device module is invoked at the required timing boundaries so asynchronous accelerator work is completed before elapsed time is recorded;
+    4. CPU memory snapshot test verifying that process RSS is converted from bytes to MiB and that invalid process arguments are rejected;
+    5. Accelerator memory snapshot test verifying CPU, CUDA, and MPS memory reporting, CUDA peak-memory counter resets, and rejection of unsupported devices;
+    6. FLOP and FLOP per s estimators tests and parameter breakdown tests to test the correctness of the operations. 
+
 

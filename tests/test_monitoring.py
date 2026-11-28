@@ -7,8 +7,10 @@ from initial_transformer.data import *
 from initial_transformer.training import *
 import torch
 import math
-
-
+import pytest
+import initial_transformer.monitoring as monitoring_module
+import initial_transformer.training as training_module
+from types import SimpleNamespace
 # 1. setup a training case
 
 
@@ -32,6 +34,8 @@ def _make_training_case():
     return train_batches, val_batches, model
     
 
+
+
 def _train_case_model(num_steps=3, eval_every=1,log_every=1):
     train_batches, val_batches, model = _make_training_case()
     train_cfg = TrainingConfig(num_steps=num_steps, eval_every=eval_every,log_every=log_every)
@@ -50,14 +54,10 @@ def _train_case_model(num_steps=3, eval_every=1,log_every=1):
     return history, model
 
 
-
-
 def test_timing_correctness(monkeypatch):
     
     # Check training block ends before validation starts
     # 1. Intercept the timing calls
-    import initial_transformer.training as training_module
-
     events = []
 
     original_clock = training_module.time.perf_counter
@@ -79,7 +79,7 @@ def test_timing_correctness(monkeypatch):
         finally:
             events.append(("validation_end", original_clock()))
 
-    from types import SimpleNamespace
+    
 
     # Replace the clock reference used by training.py
     monkeypatch.setattr(
@@ -87,7 +87,6 @@ def test_timing_correctness(monkeypatch):
         "time",
         SimpleNamespace(perf_counter=record_clock)
     )
-
     # Replace the evaluate reference used by training.py
     monkeypatch.setattr(
         training_module,
@@ -169,7 +168,7 @@ def test_device_synchronisation(monkeypatch):
     # 	Device synchronisation	test 
     # synchronize_device() is invoked at the required timing boundaries, 
     # so asynchronous accelerator work is completed before elapsed time is recorded
-    import initial_transformer.training as training_module
+    
     events = []
     fake_clock = iter([10.0, 12.5, 20.0, 21.0, 23.0, 25.0, 28.0, 30])  # Distinct timestamps for start/end
 
@@ -180,8 +179,6 @@ def test_device_synchronisation(monkeypatch):
     def fake_perf_counter():
             events.append(("timer",))
             return next(fake_clock)    
-
-    from types import SimpleNamespace
 
     monkeypatch.setattr(
         training_module,
@@ -198,7 +195,6 @@ def test_device_synchronisation(monkeypatch):
 
     # Patch sync, timer, and phase functions
     monkeypatch.setattr(training_module, "synchronize_device", fake_sync)
-    monkeypatch.setattr(time, "perf_counter", fake_perf_counter)
     monkeypatch.setattr(training_module, "evaluate", fake_val_step) 
 
 
@@ -220,3 +216,157 @@ def test_device_synchronisation(monkeypatch):
 ]
     assert event_types == expected_events
 
+
+def test_cpu_memory_snapshot(monkeypatch):
+
+
+    mib = 1024 ** 2
+
+    # Simulate a process consuming exactly 64 MiB.
+    class FakeProcess:
+        def __init__(self, pid=None):
+            self.pid = pid
+
+        def memory_info(self):
+            return SimpleNamespace(rss=64 * mib)
+
+    monkeypatch.setattr(
+        monitoring_module.psutil,
+        "Process",
+        FakeProcess
+    )
+
+    # Verify conversion from bytes to MiB.
+    assert monitoring_module.cpu_memory_snapshot() == 64.0
+    assert monitoring_module.cpu_memory_snapshot(FakeProcess()) == 64.0
+
+    # Reject arguments that are not process instances.
+    with pytest.raises(TypeError):
+        monitoring_module.cpu_memory_snapshot(object())
+
+
+def test_accelerator_memory_snapshot(monkeypatch):
+    mib = 1024 ** 2
+
+    cpu = torch.device("cpu")
+    cuda = torch.device("cuda")
+    mps = torch.device("mps")
+
+    # CPU has no accelerator-memory statistics.
+    assert monitoring_module.accelerator_memory_snapshot(cpu) == {}
+
+    # Simulate CUDA memory statistics.
+    monkeypatch.setattr(
+        torch.cuda, "max_memory_allocated",
+        lambda device: 64 * mib
+    )
+    monkeypatch.setattr(
+        torch.cuda, "max_memory_reserved",
+        lambda device: 96 * mib
+    )
+
+    assert monitoring_module.accelerator_memory_snapshot(cuda) == {
+        "cuda_peak_allocated_mib": 64.0,
+        "cuda_peak_reserved_mib": 96.0,
+    }
+
+    # Simulate MPS memory statistics.
+    monkeypatch.setattr(
+        torch.mps, "current_allocated_memory",
+        lambda: 32 * mib
+    )
+    monkeypatch.setattr(
+        torch.mps, "driver_allocated_memory",
+        lambda: 48 * mib
+    )
+
+    assert monitoring_module.accelerator_memory_snapshot(mps) == {
+        "mps_current_tensor_mib": 32.0,
+        "mps_current_driver_mib": 48.0,
+    }
+
+    # Only CUDA should trigger peak-memory counter reset.
+    reset_calls = []
+
+    monkeypatch.setattr(
+        torch.cuda,
+        "reset_peak_memory_stats",
+        lambda device: reset_calls.append(device)
+    )
+
+    monitoring_module.reset_accelerator_peak_memory(cuda)
+    monitoring_module.reset_accelerator_peak_memory(cpu)
+
+    assert reset_calls == [cuda]
+
+    # Unsupported devices must be rejected by the snapshot function.
+    with pytest.raises(ValueError):
+        monitoring_module.accelerator_memory_snapshot(
+            torch.device("meta")
+        )
+
+
+def test_estimated_flops_per_second():
+
+    # Throughput = total estimated FLOPs / training duration.
+    assert monitoring_module.estimated_flops_per_second(
+        12_000, 3.0
+    ) == 4_000.0
+
+    # Zero computational workload is valid.
+    assert monitoring_module.estimated_flops_per_second(
+        0, 2.0
+    ) == 0.0
+
+    # A negative computational workload is invalid.
+    with pytest.raises(ValueError):
+        monitoring_module.estimated_flops_per_second(-100, 2.0)
+
+    # Zero or negative training duration is invalid.
+    with pytest.raises(ValueError):
+        monitoring_module.estimated_flops_per_second(100, 0.0)
+
+    with pytest.raises(ValueError):
+        monitoring_module.estimated_flops_per_second(100, -2.0)
+
+def test_parameter_breakdown():
+    _,_, model = _make_training_case()
+    expected_breakdown = {
+        "token_embeddings": 480,
+        "positional_encoding": 0,
+        "self_attention": 2048,
+        "feed_forward": 2144,
+        "layer_norm": 160,
+        "output_head": 480,
+    }
+    model_breakdown = monitoring_module.parameter_breakdown(model)
+    assert model_breakdown == expected_breakdown
+
+def test_transformer_flops_estimation():
+    _, _, model = _make_training_case()
+
+    # Model configuration: B=2, T=2, D=16, F=32, V=30, L=2
+    batch_size, seq_len = 2, 2
+
+    # Independent reference values derived from matrix multiplication costs
+    # Self-attention: L * (8*B*T*D² + 4*B*T²*D)
+    # Feed-forward:  4*L*B*T*D*F
+    # Output head:   2*B*T*D*V
+    # Training step: approximately 3 * forward FLOPs
+
+    expected_flops = {
+    "self_attention": 17408,
+    "feed_forward": 16384,
+    "output_head": 3840,
+    "forward_total": 37632,
+    "training_step_estimate": 112896,
+}
+
+    estimated_flops = monitoring_module.estimate_transformer_flops(
+        model,
+        batch_size=batch_size,
+        seq_len=seq_len,
+    )
+
+    # Verify every component against its analytical reference
+    assert estimated_flops == expected_flops
