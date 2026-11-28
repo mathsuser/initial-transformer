@@ -33,4 +33,10 @@ The test suite described in this document concern the set of tests that have bee
     5. Accelerator memory snapshot test verifying CPU, CUDA, and MPS memory reporting, CUDA peak-memory counter resets, and rejection of unsupported devices;
     6. FLOP and FLOP per s estimators tests and parameter breakdown tests to test the correctness of the operations. 
 
-
+- The test_inference tests cover the inference behaviour implemented in this project. It includes
+    1. Greedy decoding testing that verifies that generation selects the highest-probability token at each step;
+    2. Stochastic sampling and reproducibility test that verifies sampling behaviour and reproducibility with a fixed seed;
+    3. Top-k filtering testing that verifies that generated tokens are restricted to the permitted candidates;
+    4. Context-window handling test that verifies that generation respects max_seq_len;
+    5. EOS termination test that verifies that generation stops when the end-of-sequence token is produced;
+    6. Model-mode preservation testing that verifies that inference disables gradient tracking and restores the original model mode.
