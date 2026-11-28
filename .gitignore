@@ -15,3 +15,6 @@ notebooks
 # Artifacts
 checkpoints
 artifacts
+
+# DS_Store
+.DS_Store
