@@ -95,6 +95,7 @@ def test_training_dynamics():
 
     # 
 
+
 def test_scheduling_consistency():
     history, _ = _train_case_model(num_steps=3, eval_every=2, log_every=1)
 
@@ -201,5 +202,86 @@ def test_evaluation_device_consistency():
 
     # 4. Verify evaluation completed with a valid loss
     assert math.isfinite(val_loss)   
+
+
+
+class ControlledModel(nn.Module):
+    def __init__(self, vocab_size=5, d_ff = 1):
+        super().__init__()
+
+        self.vocab_size = vocab_size
+        self.d_ff = d_ff
+        self.embedding = nn.Embedding(vocab_size, d_ff)
+        self.logit_layer = nn.Linear(d_ff, vocab_size)
+
+    def forward(self, input_ids, targets=None):
+        B, T = input_ids.shape
+        # Construct logits for every position: (B, T, V)
+        hidden = self.embedding(input_ids)  # (B, T, d_ff)
+        logits = self.logit_layer(hidden)   # (B, T, vocab_size)
+        loss = torch.tensor(float("inf"), device=input_ids.device)
+        return logits, loss
+def test_infinite_loss_behavior_naive():
+    model = ControlledModel()
+    input_ids = torch.tensor([
+    [0, 1, 2],
+    [2, 3, 4]
+    ])
+    train_batches = [
+        (torch.tensor([[0, 1], [2, 3]]), torch.tensor([[1, 2], [3, 4]])),
+    ]
+    val_batches = [
+    (torch.tensor([[4, 5], [6, 7]]),
+     torch.tensor([[5, 6], [7, 8]])),
+
+    (torch.tensor([[8, 9]]),
+     torch.tensor([[9, 10]])),
+    ]    
+    logits,loss = model(input_ids)
+    train_cfg = TrainingConfig(num_steps=3, eval_every=2,log_every=1)
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+        
+    with pytest.raises(ValueError, match=f"Loss is NaN or Inf at step 1."):
+        train_steps(
+            model=model,
+            train_loader=train_batches,
+            optimizer=optimizer,
+            num_steps=train_cfg.num_steps,
+            val_loader=val_batches,
+            log_every=train_cfg.log_every,
+            eval_every=train_cfg.eval_every,
+        )
+
+def test_infinite_loss_behavior(monkeypatch):
+    train_batches, val_batches, model = _make_training_case()
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+
+    def fake_forward(input_ids, targets=None, key_padding_mask=None):
+        logits = torch.zeros(
+            (*input_ids.shape, model.config.vocab_size),
+            device=input_ids.device,
+        )
+        loss = torch.full((), float("inf"), device=input_ids.device)
+        return logits, loss
+    monkeypatch.setattr(model, "forward", fake_forward)
+    with pytest.raises(ValueError, match="Loss is NaN or Inf at step 1"):
+        train_steps(
+            model=model,
+            train_loader=train_batches,
+            optimizer=optimizer,
+            num_steps=1,
+            eval_every=None,
+        )
+
+
+def test_evaluate_no_batch_behavior():
+    _, _, model = _make_training_case()
+    val_batches = torch.tensor([])
+    was_training = model.training
+
+    with pytest.raises(ValueError, match="Validation loader is empty."):
+        evaluate(model, val_batches)
+
+    assert model.training is was_training
 
 

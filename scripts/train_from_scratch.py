@@ -24,14 +24,23 @@ from torchinfo import summary
 
 
 
+# 0. Resolve project root from the script location
+project_root = Path(__file__).resolve().parent.parent
+
+# Construct and resolve the corpus path
+corpus_path = (project_root / "corpus" / "sample.txt").resolve()
+
+# Verify existence before loading
+if not corpus_path.is_file():
+    raise FileNotFoundError(f"Corpus path not found: {corpus_path}")
 
 
-# 0. Load the configuration parameters for the model, data, training, and runtime settings
+# 1. Load the configuration parameters for the model, data, training, and runtime settings
 
 model_config = ModelConfig(vocab_size=len(tokenizer))
 data_config = DataConfig()
 training_config = TrainingConfig()
-runtime_config = RuntimeConfig(device="mps")
+runtime_config = RuntimeConfig(device="auto")
 
 ## Check the cross-configuration constraint
 if data_config.context_length > model_config.max_seq_len:
@@ -39,19 +48,19 @@ if data_config.context_length > model_config.max_seq_len:
         "context_length cannot exceed max_seq_len"
     )
 
-# 1. Read and preprocess the corpus - Build the training and validation datasets
+# 2. Read and preprocess the corpus - Build the training and validation datasets
 
 text = "Subtokenization is micro-engineering! I love NLP 🚀."
 print(f"Original text: {text}")
 
-corpus_path = "corpus/sample.txt"
+
 corpus = read_corpus(corpus_path)
 print(f"Corpus read from {corpus_path}: {corpus[:50]}...")  # Print the first 50 characters of the corpus
 
 train_corpus, val_corpus = split_corpus(corpus, train_fraction=data_config.train_fraction)
 
 
-# 2. Tokenize the text
+# 3. Tokenize the text
 
 
 tokenized_train_output = tokenize_text(train_corpus)
@@ -64,7 +73,7 @@ print(f"Tokenized validation output: {val_ids[:10]}...")  # Print the first 10 t
 
 
 
-# 3. Build the Build the pairs (input_ids, target_ids) for training and validation : the training examples
+# 4. Build the pairs (input_ids, target_ids) for training and validation
 
 train_dataset = NextTokenDataset(train_ids, context_length=data_config.context_length, stride=data_config.train_stride)
 
@@ -72,7 +81,7 @@ val_dataset = NextTokenDataset(val_ids, context_length=data_config.context_lengt
 print(f"Training dataset length: {len(train_dataset)}")
 print(f"Validation dataset length: {len(val_dataset)}")
 
-# 3 bis. Construct a subset of train_dataset for train_eval loss calculation
+# 5. Construct a subset of train_dataset for train_eval loss calculation
 
 
 
@@ -91,7 +100,7 @@ indices = torch.randperm( # Generates a random permutation of the integers from 
 ## Construct the subset
 subset_train = Subset(train_dataset, indices)
 
-# 4. Create DataLoaders for training and validation datasets
+# 6. Create DataLoaders for training and validation datasets
 
 train_loader = DataLoader(train_dataset, batch_size=data_config.batch_size, shuffle=True)
 val_loader = DataLoader(val_dataset, batch_size=data_config.batch_size, shuffle=False)
@@ -102,7 +111,7 @@ subset_train_loader = DataLoader(
     shuffle=False
 )
 
-# 5. Instantiate the model, setup device and move model to device 
+# 7. Instantiate the model, setup device and move model to device
 
 
 torch.manual_seed(training_config.seed)
@@ -114,12 +123,12 @@ print("\n---Parameters breakdown---")
 # After model initialization
 summary(model, depth=4)
 
-# 6. Initialize Adam AFTER device placement
+# 8. Initialize Adam AFTER device placement
 optimizer = optim.Adam(model.parameters(), lr=training_config.learning_rate)
 
 
 
-# 7. Configure training and performance monitoring
+# 9. Configure training and performance monitoring
 
 
 
@@ -141,9 +150,9 @@ rss_before_mib = cpu_memory_snapshot(process)
 
 reset_accelerator_peak_memory(device)
 
-# 8. Train the model WITH tracking
+# 10. Train the model WITH tracking
 
-# 8.a Training
+# 10.a Training
 
 
 history = train_steps(
@@ -169,7 +178,7 @@ accelerator_memory = accelerator_memory_snapshot(device)
 
 
 
-# 8.b Checkpointing
+# 10.b Checkpointing
 
 # Construct and resolve the checkpoint path
 
@@ -188,7 +197,7 @@ torch.save(
     ckpt
 )
 
-# 9. Report training performance
+# 11. Report training performance
 # The current setup includes validation time in the reported training time.
 
 # Training metrics
@@ -236,12 +245,12 @@ print(f"CPU RSS after: {rss_after_mib :.1f} MiB")
 
 
 
-# 10. Report accelerator memory
+# 12. Report accelerator memory
 
 for metric, value in accelerator_memory.items():
     print(f"{metric}: {value:.1f} MiB")
 
-# 11. Report validation history
+# 13. Report validation history
 
 print("\n--- Validation History ---")
 
@@ -265,13 +274,13 @@ for step, tokens, val_loss, train_eval_loss, val_perplexity in zip(
         f"Gradient norm: {grad_norm_text}"
     )
 
-# parameters breakdown
+# 14. Report parameter breakdown
 
 print("\n--- Model parameters breakdown---")
 print(parameter_breakdown(model))
 
 
-# Estimate FLOPs for a single sequence of fixed context length
+# 15. Estimate FLOPs and computational workload
 flops = estimate_transformer_flops(
     model,
     batch_size=1,
@@ -305,11 +314,11 @@ print(f"Total estimated training FLOPs: {total_training_flops:.3e}")
 print(f"Estimated achieved TFLOP/s: {flops_per_second / 1e12:.3f}")
 
 
-print("\n---Plotting Training History---")
+# 16. Plot training history
 
 fig = plot_training_history(history)
 
-project_root = Path(__file__).resolve().parent.parent
+
 figure = (project_root / "artifacts" / "training_metrics.png").resolve()
 
 figure.parent.mkdir(parents=True, exist_ok=True)

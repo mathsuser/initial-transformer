@@ -79,6 +79,11 @@ def train_steps(
 
         _, loss = model(x, y) # returns a standard torch.Tensor object (specifically, a 0-dimensional scalar tensor).
 
+        if torch.isnan(loss) or torch.isinf(loss):
+            raise ValueError(
+                f"Loss is NaN or Inf at step {step}."
+            )
+        
         loss.backward()
 
 
@@ -196,6 +201,7 @@ def train_steps(
 @torch.no_grad() # or @torch.inference_mode()
 def evaluate(model, loader, max_batches=None):
 
+
     was_training = model.training
     device = next(model.parameters()).device
 
@@ -220,11 +226,15 @@ def evaluate(model, loader, max_batches=None):
             total_loss += float(loss) * n_tokens
             total_tokens += n_tokens
 
+        
+
     finally:
         model.train(was_training)
 
+    if total_tokens == 0:
+                raise ValueError("Validation loader is empty.")
+    
     return (
         total_loss / total_tokens
-        if total_tokens > 0
-        else float("nan")
+
     )

@@ -176,6 +176,27 @@ def test_EOS_termination():
     
     assert torch.equal(generate_out, expected_out)
 
+def test_sequences_stop_independently_at_eos():
+    model = ControlledModel()
+    input_ids = torch.tensor([
+        [2, 3],
+        [0, 1],
+    ])
+
+    generated = inference_module.generate(
+        model=model,
+        input_ids=input_ids,
+        max_new_tokens=5,
+        greedy=True,
+        eos_id=4,
+    )
+
+    expected = torch.tensor([
+        [2, 3, 4, 4, 4],
+        [0, 1, 2, 3, 4],
+    ])
+    assert torch.equal(generated, expected)
+
 
 def test_model_mode_preservation_and_gradient_isolation():
     
