@@ -1,4 +1,3 @@
-
 from initial_transformer.tokenizer import tokenize_text, tokenizer
 from initial_transformer.data import read_corpus, split_corpus, NextTokenDataset
 from initial_transformer.config import ModelConfig, DataConfig, TrainingConfig, RuntimeConfig

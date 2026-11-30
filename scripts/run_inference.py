@@ -1,4 +1,7 @@
 
+"""
+The current script uses the pre trained Decoder Only transformer on Shakespeare dataset to make inference. 
+"""
 from initial_transformer.tokenizer import tokenize_text, decode_tokens, tokenizer
 from initial_transformer.inference import generate
 from initial_transformer.config import (
@@ -16,7 +19,7 @@ import torch
 project_root = Path(__file__).resolve().parent.parent
 
 # Construct and resolve the checkpoint path
-path = (project_root / "checkpoints" / "tiny_decoder.pt").resolve()
+path = (project_root / "checkpoints" / "tiny_decoder_shakespeare.pt").resolve()
 
 # Verify existence before loading
 if not path.is_file():
@@ -52,9 +55,9 @@ except Exception as exc:
 # 2.a Setup the Inference workflow
 
 inference_config = InferenceConfig(
-    max_new_tokens=10,
+    max_new_tokens=100,
     temperature=0.5,
-    top_k=None,
+    top_k=50,
     eos_id=None,
     greedy=False,
     seed=42,
@@ -64,7 +67,7 @@ torch.manual_seed(inference_config.seed)
 
 # 2.b Choose a test prompt
 
-test_prompt = "Paris is the capital of "
+test_prompt = "The computer"
 
 
 # 2.c Convert prompt into tokens using the tokeniser
