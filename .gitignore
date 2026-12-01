@@ -22,6 +22,7 @@ artifacts
 # data
 corpus/raw
 data/
+runs/
 
 # scripts
 scripts/draft.py
