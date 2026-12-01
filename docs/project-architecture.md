@@ -8,9 +8,9 @@ initial-transformer/
 │   ├── feasibility-test.md
 │   ├── project-architecture.md
 │   └── testing-suite.md
-├── scripts/                        # Training and inference entry points
-│   ├── run_inference.py            # Generate text from a prompt
-│   └── train_from_scratch.py       # Train and report on the decoder-only model
+├── scripts/                        # Training and inference entry points. These are the legacy scripts of the project. 
+│   ├── inference_legacy.py            # Generate text from a prompt
+│   └── train_legacy.py       # Train and report on the decoder-only model
 ├── src/
 │   └── initial_transformer/        # Installable Python package
 │       ├── __init__.py             # Package entry point
@@ -62,12 +62,12 @@ Instead of stuffing everything into one massive file, break the project into cle
         - `attention.py`: Provides `MultiHeadSelfAttention`.
         - `feed_forward.py`: Provides `PositionwiseFeedForward`.
 
-2. Main Scripts (`scripts/train_from_scratch.py` and `scripts/run_inference.py`)
+2. Main Scripts (`scripts/train_legacy.py` and `scripts/inference_legacy.py`)
 
-Both command-line scripts live in `scripts/`. From the repository root, run training with `uv run python scripts/train_from_scratch.py` or inference with `uv run python scripts/run_inference.py`. Inference requires the checkpoint at `checkpoints/tiny_decoder.pt`.
-- `train_from_scratch.py`: Initializes the config, model, data loader, optimizer (Adam is used in this project), and steps. This script handles the forward pass, computes the cross-entropy loss, runs backpropagation, adjusts gradients, and prints progress regularly at a given input frequency. The script also displays training performance and checkpoints the trained model.  
-- `run_inference.py`: Implements autoregressive generation. It takes a text prompt, tokenizes it, feeds it into a trained model checkpoint, samples from the top logits (using Top-K, Temperature or Greedy sampling), appends the new token, and decodes the result back to text. The script runs 
-
+Both command-line scripts live in `scripts/`. From the repository root, run training with `uv run python scripts/train_legacy.py` or inference with `uv run python scripts/inference_legacy.py`. Inference requires the checkpoint at `checkpoints/tiny_decoder.pt`.
+- `train_legacy.py`: Initializes the config, model, data loader, optimizer (Adam is used in this project), and steps. This script handles the forward pass, computes the cross-entropy loss, runs backpropagation, adjusts gradients, and prints progress regularly at a given input frequency. The script also displays training performance and checkpoints the trained model.  
+- `inference_legacy.py`: Implements autoregressive generation. It takes a text prompt, tokenizes it, feeds it into a trained model checkpoint, samples from the top logits (using Top-K, Temperature or Greedy sampling), appends the new token, and decodes the result back to text. The script runs 
+- New scripts are improved versions of the legacy scripts. Further scripts include preprocessing scripts for specific datasets consider in upcoming steps. 
 3. Tests (`tests/`)
 
 - `test_components.py`: Verifies positional encodings, attention shapes and causal behavior, feed-forward position-wise behavior, and decoder-block output shape.

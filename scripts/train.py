@@ -3,13 +3,12 @@ from pathlib import Path
 from dataclasses import asdict
 import psutil
 import os
-import matplotlib.pyplot as plt
 import torch
 from torch.utils.data import DataLoader, Subset
 import torch.optim as optim
 from torchinfo import summary
 from initial_transformer.config import ( ModelConfig, DataConfig, TrainingConfig, RuntimeConfig,)
-from initial_transformer.tokenizer import tokenize_text, tokenizer
+from initial_transformer.tokenizer import tokenizer
 from initial_transformer.data import NextTokenDataset
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import train_steps
@@ -30,18 +29,14 @@ DEFAULT_CHKPT_DIR = PROJECT_ROOT / "checkpoints" / "tiny-shakespeare"
 
 
 
-def _load_dataset(path_to_file: str) -> dict:
+def _load_dataset(path_to_file: str):
 
     if not path_to_file.is_file():
     
             # Check if the file exists.
             raise FileNotFoundError(f"Path {path_to_file} to dataset  not found.")
-    tokens = torch.load(path_to_file, weights_only=True)[1]
-    text = torch.load(path_to_file, weights_only=True)[0]
-    return {
-          "text": text,
-          "token_ids": tokens
-    }
+
+    return torch.load(path_to_file, weights_only=True)
 
 
 # ==========================================
@@ -60,15 +55,14 @@ def main() -> None:
     "Validation": _load_dataset(DEFAULT_DATA_DIR/ "Validation.pt"),
     "Test": _load_dataset(DEFAULT_DATA_DIR/ "Test.pt"),
 }
-    train_ids = splits["Training"]["token_ids"]
-    validation_ids = splits["Validation"]["token_ids"]
-    test_ids = splits["Test"]["token_ids"]
+    train_ids = splits["Training"]
+    validation_ids = splits["Validation"]
+    test_ids = splits["Test"]
 
 
     # 2. Configure model, training, and runtime parameters:
 
     data_config = DataConfig(
-    train_fraction=0.8,
     context_length=128,
     train_stride=128,
     val_stride=128,

@@ -285,10 +285,31 @@ def main() -> None:
 
     for split_name, tensor_data in splits.items():
             file_name = DEFAULT_DATA_DIR / f"{split_name}.pt"
-            torch.save(tensor_data, file_name)
+            torch.save(tensor_data[1], file_name)
             print(f"{split_name} data saved to {file_name}")
     
+    metadata =  {
+            "dataset_name": "tiny_shakespeare",
+            "tokenizer_id": "openai-community/gpt2",
+            "tokenizer_revision": None,
+            "vocab_size": 50257,
+            "splitting_method": "line-level",
+            "train_fraction": DATA_CONFIG.train_fraction,
+            "source_checksum": {
+                "algorithm": "sha256",
+                "value": "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed"
+            },
+            "splits": {
+                "training": { "split": "training", "num_tokens": len(train_ids) },
+                "validation": { "split": "validation", "num_tokens": len(validation_ids) },
+                "test": { "split": "test", "num_tokens": len(test_ids) }
+            }
+            }
 
+    metadata_path = DEFAULT_DATA_DIR / "metadata.json"
+    with metadata_path.open("w", encoding="utf-8") as file:
+        json.dump(metadata, file, ensure_ascii=False, indent=2)
+        file.write("\n")
 # ==========================================
 # 3. Entry Point Guard
 # ==========================================
