@@ -27,6 +27,16 @@ def test_training_config_invalid_lr():
         TrainingConfig(learning_rate=0)
 
 
+def test_training_config_invalid_train_eval_seed():
+    with pytest.raises(ValueError, match="train_eval_seed must be non-negative"):
+        TrainingConfig(train_eval_seed=-1)
+
+
+def test_training_config_invalid_train_eval_subset_size():
+    with pytest.raises(ValueError, match="train_eval_subset_size must be positive"):
+        TrainingConfig(train_eval_subset_size=0)
+
+
 def test_inference_config_invalid_max_new_tokens():
     with pytest.raises(ValueError):
         InferenceConfig(max_new_tokens=-1)

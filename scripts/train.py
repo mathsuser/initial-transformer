@@ -9,7 +9,7 @@ import torch.optim as optim
 from torchinfo import summary
 from initial_transformer.config import ( ModelConfig, DataConfig, TrainingConfig, RuntimeConfig,)
 from initial_transformer.tokenizer import tokenizer
-from initial_transformer.data import NextTokenDataset
+from initial_transformer.data import NextTokenDataset, build_random_subset
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import train_steps
 from initial_transformer.visualize import save_training_history
@@ -60,7 +60,7 @@ def main() -> None:
     test_ids = splits["Test"]
 
 
-    # 2. Configure model, training, and runtime parameters:
+    # 2. Build the pairs (input_ids, target_ids) for training and validation
 
     data_config = DataConfig(
     context_length=128,
@@ -68,6 +68,25 @@ def main() -> None:
     val_stride=128,
     batch_size=8,
 )
+
+    train_dataset = NextTokenDataset(train_ids, context_length=data_config.context_length, stride=data_config.train_stride)
+    validation_dataset = NextTokenDataset(validation_ids, context_length=data_config.context_length, stride=data_config.val_stride)
+    test_dataset = NextTokenDataset(test_ids, context_length=data_config.context_length, stride=data_config.val_stride)
+    
+    print(f"Training dataset length: {len(train_dataset)}")
+    print(f"Validation dataset length: {len(validation_dataset)}")
+    print(f"Test dataset length: {len(test_dataset)}")
+
+    
+    # 3. Configure model, training, and runtime parameters:
+    training_config = TrainingConfig(
+        learning_rate=0.001,
+        num_steps=1000,  # Provisional value pending calibration.
+        seed=42,
+        train_eval_seed=42,
+        train_eval_subset_size= 256
+
+    )
 
     model_config = ModelConfig(
         vocab_size=len(tokenizer),
@@ -79,48 +98,26 @@ def main() -> None:
         dropout=0.1,
     )
 
-    training_config = TrainingConfig(
-        learning_rate=0.001,
-        num_steps=1000,  # Provisional value pending calibration.
-        seed=42,
-    )
-    
-    runtime_config = RuntimeConfig(device="auto")
-
-    ## Check the cross-configuration constraint
+        ## Check the cross-configuration constraint
     if data_config.context_length > model_config.max_seq_len:
         raise ValueError(
             "context_length cannot exceed max_seq_len"
         )
 
-
-
-    # 3. Build the pairs (input_ids, target_ids) for training and validation
-
-    train_dataset = NextTokenDataset(train_ids, context_length=data_config.context_length, stride=data_config.train_stride)
-    validation_dataset = NextTokenDataset(validation_ids, context_length=data_config.context_length, stride=data_config.val_stride)
-    test_dataset = NextTokenDataset(test_ids, context_length=data_config.context_length, stride=data_config.val_stride)
     
-    print(f"Training dataset length: {len(train_dataset)}")
-    print(f"Validation dataset length: {len(validation_dataset)}")
-    print(f"Test dataset length: {len(test_dataset)}")
+    runtime_config = RuntimeConfig(device="auto")
+
+    subset_train = build_random_subset(
+         subset_size=training_config.train_eval_subset_size,
+         seed = training_config.train_eval_seed,
+         train_dataset=train_dataset)
 
 
 
-    ## Number of training examples to evaluate
-    n_eval = min(256, len(train_dataset))
 
-    ## Create a reproducible random generator
-    generator = torch.Generator().manual_seed(42) # Creates a random-number generator with a fixed seed, ensuring reproducible index selection.
 
-    ## Randomly select indices
-    indices = torch.randperm( # Generates a random permutation of the integers from 0 to N-1.
-        len(train_dataset),
-        generator=generator
-    )[:n_eval].tolist() # Selects the first n_eval indices from that permutation. Since the permutation is random, this produces a random sample without replacement.
 
-    ## Construct the subset
-    subset_train = Subset(train_dataset, indices)
+
 
 
 

@@ -14,3 +14,19 @@ def test_shifted_dataset():
     assert b.tolist() ==[1,2]
 
 
+def test_build_random_subset():
+    context_length = 2
+    token_ids = torch.arange(0, 10,1)
+    train_dataset = NextTokenDataset(token_ids, context_length)
+    subset_size = 3
+    subset_oversize = 30
+    # reproducibility
+    output_1 = build_random_subset(subset_size=subset_size, seed=30, train_dataset=train_dataset)
+    output_2 = build_random_subset(subset_size=subset_size, seed=30, train_dataset=train_dataset)
+    output_out = build_random_subset(subset_size=subset_oversize, seed=30, train_dataset=train_dataset)
+    
+    assert output_1.indices == output_2.indices
+    # Sampling without replacement
+    assert (len(output_1.indices) == len(set(output_1)))
+    # Subset size test
+    assert (len(output_out) == 8)

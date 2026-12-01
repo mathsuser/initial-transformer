@@ -6,7 +6,7 @@ There is no test_data.py file for this module, as the functions are straightforw
 """
 
 from pathlib import Path
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, Subset
 import torch
 
 
@@ -47,5 +47,29 @@ class NextTokenDataset(Dataset):
     def __getitem__(self, index):
         s = self.starts[index]
         return self.ids[s:s+self.context_length], self.ids[s+1:s+self.context_length+1]
+
+
+def build_random_subset(subset_size: int, seed: int, train_dataset: Dataset) -> Subset:
+    """Build a reproducible random subset of the training dataset."""
+    if subset_size <= 0:
+        raise ValueError("subset_size must be positive")
+
+    generator = torch.Generator().manual_seed(seed)
+
+    n_eval = min(subset_size, len(train_dataset))
+
+    indices = torch.randperm(
+            len(train_dataset),
+            generator=generator
+    )[:n_eval].tolist()
+    
+    subset_train = Subset(train_dataset, indices) 
+
+    return subset_train   
+
+
+
+
+
 
 
