@@ -41,7 +41,7 @@ The notebooks dependency group includes Matplotlib, which the training script us
 
 **Run training**
 
-`uv run python scripts/train_from_scratch.py`
+`uv run python scripts/train_legacy.py`
 
 The training script reads `corpus/sample.txt`, trains the model, reports training and hardware metrics, and saves:
 
@@ -50,7 +50,7 @@ The training script reads `corpus/sample.txt`, trains the model, reports trainin
 
 **Run inference**
 
-`uv run python scripts/run_inference.py`
+`uv run python scripts/inference_legacy.py`
 
 Run training first to create the checkpoint.
 

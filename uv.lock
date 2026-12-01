@@ -821,6 +821,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "ipywidgets" },
+    { name = "matplotlib" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pandas" },
@@ -838,13 +839,13 @@ dev = [
 ]
 notebooks = [
     { name = "ipykernel" },
-    { name = "matplotlib" },
     { name = "nbconvert" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "ipywidgets", specifier = ">=8.1.9" },
+    { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "pandas", specifier = ">=3.1.0" },
     { name = "psutil", specifier = ">=7.2.2" },
@@ -861,7 +862,6 @@ dev = [
 ]
 notebooks = [
     { name = "ipykernel", specifier = ">=7.4.0" },
-    { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "nbconvert", specifier = ">=7.17.2" },
 ]
 

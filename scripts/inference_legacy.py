@@ -1,6 +1,7 @@
 
 """
-The current script uses the pre trained Decoder Only transformer on Shakespeare dataset to make inference. 
+The current script uses the pre trained Decoder Only transformer on sample.txt  dataset to make inference.
+The script aims at illustrating the generation step only. 
 """
 from initial_transformer.tokenizer import tokenize_text, decode_tokens, tokenizer
 from initial_transformer.inference import generate
@@ -19,7 +20,7 @@ import torch
 project_root = Path(__file__).resolve().parent.parent
 
 # Construct and resolve the checkpoint path
-path = (project_root / "checkpoints" / "tiny_decoder_shakespeare.pt").resolve()
+path = (project_root / "checkpoints" / "tiny_decoder.pt").resolve()
 
 # Verify existence before loading
 if not path.is_file():
@@ -67,7 +68,7 @@ torch.manual_seed(inference_config.seed)
 
 # 2.b Choose a test prompt
 
-test_prompt = "The computer"
+test_prompt = "The "
 
 
 # 2.c Convert prompt into tokens using the tokeniser

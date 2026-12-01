@@ -1,4 +1,5 @@
 import matplotlib.pyplot as plt
+from pathlib import Path
 
 
 def plot_training_history(history):
@@ -85,3 +86,11 @@ def plot_training_history(history):
         ax.grid(True)
 
     return fig
+
+
+def save_training_history(history, save_path: str | Path) -> None:
+    fig = plot_training_history(history)
+    try:
+        fig.savefig(save_path)
+    finally:
+        plt.close(fig)
