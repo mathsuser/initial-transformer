@@ -27,8 +27,7 @@ from initial_transformer.monitoring import (
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data" / "tiny-shakespeare"
-DEFAULT_ARTIFACT_DIR = PROJECT_ROOT / "artifacts" / "training" / "tiny-shakespeare"
-DEFAULT_CHKPT_DIR = PROJECT_ROOT / "checkpoints" / "tiny-shakespeare"
+
 
 
 def _create_run_dir(base_dir: str = "runs") -> Path:
@@ -102,8 +101,7 @@ def _save_model_profile(run_dir: Path, model: torch.nn.Module, flops : dict) -> 
 
 def main() -> None:
     # Within main() so importing the script does not create directories. 
-    DEFAULT_ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-    DEFAULT_CHKPT_DIR.mkdir(parents=True, exist_ok=True)
+
 
     # Create a run repo to save the run artifacts
 
@@ -135,6 +133,7 @@ def main() -> None:
     # 2. Build the pairs (input_ids, target_ids) for training and validation
 
     data_config = DataConfig(
+    train_fraction= dataset_metadata["train_fraction"],    
     context_length=128,
     train_stride=128,
     val_stride=128,
@@ -264,7 +263,7 @@ def main() -> None:
 
     # Construct and resolve the checkpoint path
 
-    ckpt = DEFAULT_CHKPT_DIR / "tiny_decoder_shakespeare.pt"   
+    ckpt = run_dir / "trained_decoder.pt"   
 
     torch.save(
         {
