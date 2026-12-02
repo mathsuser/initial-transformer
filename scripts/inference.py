@@ -21,8 +21,8 @@ import json
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_RUN_DIR = PROJECT_ROOT / "runs"
 PROMPTS_COLLECTION = [
-    'The '
-    'First Citisen:',
+    'The ',
+    'First Citizen:',
     'To be',
     'My lord',
     'I do not', 
