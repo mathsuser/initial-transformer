@@ -23,6 +23,7 @@ artifacts
 corpus/raw
 data/
 runs/
+inference/
 
 # scripts
 scripts/draft.py
