@@ -92,6 +92,7 @@ class TrainingConfig: # this class defines the configuration parameters for the 
     log_every: int = 10
     train_eval_seed: int = 42
     train_eval_subset_size: int = 256
+    sampling_seed: int = 47
 
     def __post_init__(self):
 
@@ -105,6 +106,8 @@ class TrainingConfig: # this class defines the configuration parameters for the 
             raise ValueError("seed must be non-negative")
         if self.train_eval_seed < 0:
             raise ValueError("train_eval_seed must be non-negative")
+        if self.sampling_seed < 0:
+                    raise ValueError("sampling_seed must be non-negative")
         if self.train_eval_subset_size <= 0:
             raise ValueError("train_eval_subset_size must be positive")
         if self.eval_every <= 0:

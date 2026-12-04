@@ -115,7 +115,8 @@ def train_steps(
         # 1. Retrieve next batch
         try:
             batch = next(iterator)
-        except StopIteration:
+        except StopIteration: # Here, all batches of the current epoch have already been consumed, 
+            # a new epoch is initiated with a new random permutation
             iterator = iter(train_loader)
             try:
                 batch = next(iterator)

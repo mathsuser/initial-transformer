@@ -157,7 +157,8 @@ def main() -> None:
         num_steps=5000,  # Provisional value pending calibration.
         seed=42,
         train_eval_seed=42,
-        train_eval_subset_size= 256
+        train_eval_subset_size= 256,
+        sampling_seed= 103
 
     )
 
@@ -187,8 +188,8 @@ def main() -> None:
 
 
     # 4. Create DataLoaders for training, validation, test, and training-subset datasets
-
-    train_loader = DataLoader(train_dataset, batch_size=data_config.batch_size, shuffle=True)
+    g_shuffle = torch.Generator().manual_seed(training_config.sampling_seed)
+    train_loader = DataLoader(train_dataset, batch_size=data_config.batch_size, shuffle=True, generator=g_shuffle)
     validation_loader = DataLoader(validation_dataset, batch_size=data_config.batch_size, shuffle=False)
     test_loader = DataLoader(test_dataset, batch_size=data_config.batch_size, shuffle=False)
     subset_train_loader = DataLoader( subset_train, batch_size=data_config.batch_size, shuffle=False)
