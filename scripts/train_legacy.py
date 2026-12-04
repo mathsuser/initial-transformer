@@ -2,7 +2,7 @@ from initial_transformer.tokenizer import tokenize_text, tokenizer
 from initial_transformer.data import read_corpus, split_corpus, NextTokenDataset
 from initial_transformer.config import ModelConfig, DataConfig, TrainingConfig, RuntimeConfig
 from initial_transformer.model import DecoderOnlyTransformer
-from initial_transformer.training import train_steps
+from initial_transformer.training import build_optimizer, train_steps
 from initial_transformer.visualize import plot_training_history
 from initial_transformer.monitoring import (
     cpu_memory_snapshot,
@@ -13,7 +13,6 @@ from initial_transformer.monitoring import (
     estimated_flops_per_second)
 from pathlib import Path
 from torch.utils.data import DataLoader, Subset
-import torch.optim as optim
 import torch
 from dataclasses import asdict
 import psutil
@@ -123,7 +122,9 @@ print("\n---Parameters breakdown---")
 summary(model, depth=4)
 
 # 8. Initialize Adam AFTER device placement
-optimizer = optim.Adam(model.parameters(), lr=training_config.learning_rate)
+optimizer = build_optimizer(
+    model, training_config.optimizer_name, training_config.optimizer_kwargs
+)
 
 
 

@@ -22,10 +22,6 @@ def test_data_config_invalid_batch_size():
     with pytest.raises(ValueError):
         DataConfig(batch_size=0)
 
-def test_training_config_invalid_lr():
-    with pytest.raises(ValueError):
-        TrainingConfig(learning_rate=0)
-
 
 def test_training_config_invalid_train_eval_seed():
     with pytest.raises(ValueError, match="train_eval_seed must be non-negative"):

@@ -9,6 +9,7 @@ PS: the pad_id parameter in ModelConfig is not used in the current implementatio
 from dataclasses import dataclass
 import torch
 
+ALLOWED_OPTIMIZERS = {"SGD", "Adam", "AdamW"} # List of supported optimizers for this project
 
 @dataclass # the @dataclass decorator is used to automatically generate special methods like __init__() and __repr__() for the class, making it easier to create and manage configuration objects.
 class ModelConfig: # this class defines the configuration parameters for the model
@@ -83,7 +84,8 @@ class DataConfig: # this class defines the configuration parameters for the data
 
 @dataclass
 class TrainingConfig: # this class defines the configuration parameters for the training process
-    learning_rate: float = 1e-3
+    optimizer_name: str = "Adam"
+    optimizer_kwargs: dict | None = None
     num_steps: int = 200
     seed: int = 42
     eval_every: int = 50
@@ -92,8 +94,9 @@ class TrainingConfig: # this class defines the configuration parameters for the 
     train_eval_subset_size: int = 256
 
     def __post_init__(self):
-        if self.learning_rate <= 0:
-            raise ValueError("learning_rate must be positive")
+
+        if self.optimizer_name not in ALLOWED_OPTIMIZERS:
+            raise ValueError(f"Unsupported optimizer: {self.optimizer_name}. Choose from {ALLOWED_OPTIMIZERS}")
 
         if self.num_steps <= 0:
             raise ValueError("num_steps must be positive")

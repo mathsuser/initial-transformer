@@ -3,13 +3,72 @@ import torch
 import math
 import time 
 from initial_transformer.monitoring import synchronize_device
-from torch.utils.data import DataLoader
 
-def _validate_optimiser(optimizer: torch.optim.Optimizer) -> None:
-    if not isinstance(optimizer, torch.optim.Optimizer):
-        raise TypeError(
-            f"optimiser must be a torch.optim.Optimizer, got {type(optimizer).__name__}"
-        )
+
+_OPTIMIZER_CLASSES = {
+    "Adam": torch.optim.Adam,
+    "AdamW": torch.optim.AdamW,
+    "SGD": torch.optim.SGD,
+}
+
+
+def _validate_optimizer_kwargs(optimizer: str, optimizer_kwargs: dict | None = None) -> None:
+    if optimizer_kwargs is None:
+        return
+    if not isinstance(optimizer_kwargs, dict):
+        raise TypeError("optimizer_kwargs must be a dictionary or None")
+
+    if optimizer == "SGD":
+        numeric_options = {"lr", "momentum", "dampening", "weight_decay"}
+        boolean_options = {"nesterov", "maximize"}
+        allowed = numeric_options | boolean_options
+    else:
+        numeric_options = {"lr", "eps", "weight_decay"}
+        boolean_options = {"amsgrad", "maximize"}
+        allowed = numeric_options | boolean_options | {"betas"}
+
+    unexpected = optimizer_kwargs.keys() - allowed
+    if unexpected:
+        names = ", ".join(sorted(map(repr, unexpected)))
+        raise ValueError(f"Unsupported {optimizer} options: {names}")
+
+    for name in numeric_options & optimizer_kwargs.keys():
+        value = optimizer_kwargs[name]
+        if type(value) not in (int, float):
+            raise TypeError(f"{optimizer} {name} must be a number")
+        if not 0 <= value < math.inf:
+            raise ValueError(f"{optimizer} {name} must be finite and non-negative")
+
+    for name in boolean_options & optimizer_kwargs.keys():
+        if not isinstance(optimizer_kwargs[name], bool):
+            raise TypeError(f"{optimizer} {name} must be a boolean")
+
+    if "betas" in optimizer_kwargs:
+        betas = optimizer_kwargs["betas"]
+        if not isinstance(betas, (tuple, list)) or len(betas) != 2:
+            raise TypeError(f"{optimizer} betas must be a pair of numbers")
+        for beta in betas:
+            if type(beta) not in (int, float):
+                raise TypeError(f"Each {optimizer} beta must be a number")
+            if not 0 <= beta < 1:
+                raise ValueError(f"Each {optimizer} beta must be in [0, 1)")
+
+
+def build_optimizer(
+    model: torch.nn.Module,
+    optimizer: str,
+    optimizer_kwargs: dict | None = None,
+) -> torch.optim.Optimizer:
+    if not isinstance(optimizer, str):
+        raise TypeError("optimizer must be a string")
+    if optimizer not in _OPTIMIZER_CLASSES:
+        raise ValueError(f"Unsupported optimizer: {optimizer!r}")
+
+    _validate_optimizer_kwargs(optimizer, optimizer_kwargs)
+    options = {} if optimizer_kwargs is None else optimizer_kwargs
+    optimizer_cls = _OPTIMIZER_CLASSES[optimizer]
+    return optimizer_cls(model.parameters(), **options)
+
 
 
 def train_steps(
@@ -22,7 +81,7 @@ def train_steps(
     log_every=10,
     eval_every=50,
     max_val_batches=None
-):
+) -> dict:
     # Detect the device on which the model resides
     device = next(model.parameters()).device
 
@@ -47,9 +106,6 @@ def train_steps(
     tokens_seen = 0
     iterator = iter(train_loader)
 
-
-    # Validate optimizer and data loaders 
-    _validate_optimiser(optimizer)
     # To measure training, validation and training-subset evaluation independently on MPS, each category needs its own timing boundaries.
     synchronize_device(device)
     train_block_start = time.perf_counter()

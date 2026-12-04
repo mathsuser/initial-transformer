@@ -8,13 +8,12 @@ import psutil
 import os
 import torch
 from torch.utils.data import DataLoader
-import torch.optim as optim
 import warnings
 from initial_transformer.config import ( ModelConfig, DataConfig, TrainingConfig, RuntimeConfig,)
 from initial_transformer.tokenizer import tokenizer
 from initial_transformer.data import NextTokenDataset, build_random_subset
 from initial_transformer.model import DecoderOnlyTransformer
-from initial_transformer.training import train_steps
+from initial_transformer.training import build_optimizer, train_steps
 from initial_transformer.visualize import save_training_history
 from initial_transformer.monitoring import (
     cpu_memory_snapshot,
@@ -68,7 +67,7 @@ def _save_config(
         "runtime": asdict(runtime_config),
         "optimizer": {
             "name": type(optimizer).__name__,
-            "defaults": optimizer.defaults,
+            "optimizer_kwargs": optimizer.defaults,
         },
         "dataset": dataset_metadata,
     }
@@ -147,8 +146,15 @@ def main() -> None:
     
     # 3. Configure model, training, and runtime parameters:
     training_config = TrainingConfig(
-        learning_rate=0.001,
-        num_steps=1000,  # Provisional value pending calibration.
+        optimizer_name= "Adam",
+        optimizer_kwargs=  {
+      "lr": 0.0005,
+      "betas": [
+        0.9,
+        0.98
+      ],
+        },
+        num_steps=5000,  # Provisional value pending calibration.
         seed=42,
         train_eval_seed=42,
         train_eval_subset_size= 256
@@ -197,7 +203,11 @@ def main() -> None:
 
     # 6. Initialize Adam AFTER device placement
 
-    optimizer = optim.Adam(model.parameters(), lr=training_config.learning_rate)
+    optimizer = build_optimizer(
+        model,
+        training_config.optimizer_name,
+        training_config.optimizer_kwargs,
+    )
     
     _save_config(
         run_dir=run_dir,
