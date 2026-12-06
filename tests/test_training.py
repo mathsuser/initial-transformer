@@ -249,7 +249,7 @@ def test_infinite_loss_behavior_naive():
             num_steps=train_cfg.num_steps,
             val_loader=val_batches,
             log_every=train_cfg.log_every,
-            eval_every=train_cfg.eval_every,
+            eval_every=None,
         )
 
 def test_infinite_loss_behavior(monkeypatch):

@@ -9,6 +9,7 @@ def plot_training_history(history):
     val_loss = history.get("val_loss", [])
     grad_steps = history.get("grad_steps",[])
     grad_norm = history.get("grad_norm", [])
+    block_wise_grad = history.get("block-wise-gradients", [])
     eval_train_loss = history.get("eval_train_loss", [])
             
         
@@ -28,7 +29,7 @@ def plot_training_history(history):
         raise ValueError("Gradient steps and norms must have equal lengths.")
 
     # Determine how many plots are available
-    n_plots = 1 + bool(val_loss) + bool(eval_train_loss) + bool(grad_norm)
+    n_plots = 1 + bool(val_loss) + bool(eval_train_loss) + bool(grad_norm) + bool(block_wise_grad)
 
     fig, axes = plt.subplots(
         n_plots, 1,
@@ -75,13 +76,30 @@ def plot_training_history(history):
         ax.legend()
 
     if grad_norm:
-        ax = axes[-1]
+        ax = axes[3]
         ax.plot(grad_steps, grad_norm, label="Gradient norm")
         ax.set_ylabel("Gradient norm")
         ax.legend()
 
+    if block_wise_grad:
+        ax = axes[-1]
+        block_names = dict.fromkeys(
+    name for step_values in block_wise_grad for name in step_values
+)
+        for name in block_names:
+            values = [
+                step_values.get(name, {}).get("scaled_gradient", float("nan"))
+                for step_values in block_wise_grad
+            ]
+            ax.plot(grad_steps, values, label=name)
+
+        ax.set_ylabel("Scaled gradient norm")
+        ax.legend(title="Block")
+
+
     # Common formatting
     for ax in axes:
+
         ax.set_xlabel("Optimisation step")
         ax.grid(True)
 

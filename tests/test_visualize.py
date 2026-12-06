@@ -101,6 +101,42 @@ def test_optional_metrics():
         plt.close(fig)
 
 
+def test_block_wise_gradients_share_one_subplot():
+    history = {
+        "train_loss": [3.0, 2.5],
+        "val_steps": [1, 2],
+        "val_loss": [2.8, 2.4],
+        "eval_train_loss": [2.9, 2.5],
+        "grad_steps": [1, 2],
+        "grad_norm": [0.8, 0.6],
+        "block-wise-gradients": [
+            {
+                "self_attention": {"scaled_gradient": 0.4},
+                "feed_forward": {"scaled_gradient": 0.2},
+            },
+            {
+                "self_attention": {"scaled_gradient": 0.3},
+                "feed_forward": {"scaled_gradient": 0.1},
+            },
+        ],
+    }
+
+    fig = plot_training_history(history)
+
+    try:
+        assert len(fig.axes) == 5
+        block_ax = fig.axes[4]
+        assert len(block_ax.lines) == 2
+        assert [line.get_label() for line in block_ax.lines] == [
+            "self_attention",
+            "feed_forward",
+        ]
+        assert_line_data(block_ax.lines[0], [1, 2], [0.4, 0.3])
+        assert_line_data(block_ax.lines[1], [1, 2], [0.2, 0.1])
+    finally:
+        plt.close(fig)
+
+
 @pytest.mark.parametrize(
     "history, error_message",
     [

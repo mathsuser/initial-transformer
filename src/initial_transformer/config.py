@@ -107,7 +107,7 @@ class TrainingConfig: # this class defines the configuration parameters for the 
         if self.train_eval_seed < 0:
             raise ValueError("train_eval_seed must be non-negative")
         if self.sampling_seed < 0:
-                    raise ValueError("sampling_seed must be non-negative")
+            raise ValueError("sampling_seed must be non-negative")
         if self.train_eval_subset_size <= 0:
             raise ValueError("train_eval_subset_size must be positive")
         if self.eval_every <= 0:

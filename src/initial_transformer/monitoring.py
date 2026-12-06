@@ -1,6 +1,7 @@
 import torch
 import psutil
 import os
+import math 
 
 
 
@@ -114,6 +115,83 @@ def parameter_breakdown(model):
     return breakdown
 
 
+def calculate_block_gradients(parameter_groups):
+
+
+    blocks = {name: {"n_params": 0, "total_gradient": 0, "scaled_gradient": None}
+              for name in parameter_groups.keys()}
+
+    
+    
+    for comp, params_list in parameter_groups.items():
+        
+        for p in params_list:
+            n_params = 0
+            squared_norm = 0
+            if p.grad is not None: 
+                n_params += p.numel()
+                squared_norm += p.grad.detach().norm(2)**2
+
+        if n_params == 0:
+            del blocks[comp]
+
+        else: 
+            total_grad = squared_norm.sqrt().item()
+            blocks[comp]["total_gradient"] = total_grad
+            blocks[comp]["scaled_gradient"] = total_grad/ math.sqrt(n_params)
+            blocks[comp]["n_params"] = n_params
+    
+    
+    return blocks        
+
+def make_parameter_groups(model):
+    if not isinstance(model, torch.nn.Module):
+        raise TypeError("Expected a torch.nn.Module instance.")
+
+    component_names = {
+    "token_embeddings": [],
+    "positional_encoding": [],
+    "self_attention": [],
+    "feed_forward": [],
+    "layer_norm": [],
+    "output_head": []
+}
+
+
+    for name, param in model.named_parameters():
+
+        if name.startswith("tokens."):
+            component = "token_embeddings"
+            component_names[component].append(param)
+
+        elif name.startswith("positions."):
+            component = "positional_encoding"
+            component_names[component].append(param)
+
+        elif ".self_attn." in name:
+            component = "self_attention"
+            component_names[component].append(param)
+
+        elif ".ffn." in name:
+            component = "feed_forward"
+            component_names[component].append(param)
+
+        elif (
+            ".ln1." in name
+            or ".ln2." in name
+            or name.startswith("final_norm.")
+        ):
+            component = "layer_norm"
+            component_names[component].append(param)
+
+        elif name.startswith("lm_head."):
+            component = "output_head"
+            component_names[component].append(param)
+
+        else:
+            raise ValueError(f"Unclassified parameter: {name}")
+
+    return component_names   
 
 def estimate_transformer_flops(model, batch_size: int, seq_len: int) -> dict:
     """Estimate matrix-multiplication FLOPs for the current Transformer."""

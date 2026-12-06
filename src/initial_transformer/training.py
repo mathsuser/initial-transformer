@@ -2,7 +2,7 @@
 import torch
 import math
 import time 
-from initial_transformer.monitoring import synchronize_device
+from initial_transformer.monitoring import synchronize_device, make_parameter_groups, calculate_block_gradients
 
 
 _OPTIMIZER_CLASSES = {
@@ -54,6 +54,7 @@ def _validate_optimizer_kwargs(optimizer: str, optimizer_kwargs: dict | None = N
                 raise ValueError(f"Each {optimizer} beta must be in [0, 1)")
 
 
+
 def build_optimizer(
     model: torch.nn.Module,
     optimizer: str,
@@ -71,6 +72,9 @@ def build_optimizer(
 
 
 
+ 
+
+
 def train_steps(
     model,
     train_loader,
@@ -84,6 +88,11 @@ def train_steps(
 ) -> dict:
     # Detect the device on which the model resides
     device = next(model.parameters()).device
+
+    # Build parameters groups to track gradient
+
+    if eval_every is not None:
+        parameters_groups = make_parameter_groups(model)
 
     model.train()
 
@@ -100,7 +109,8 @@ def train_steps(
         "train_block_end_steps": [],
         "train_block_seconds": [],
         "val_eval_seconds": [],
-        "eval_train_seconds": []
+        "eval_train_seconds": [],
+        "block-wise-gradients": []
     }
 
     tokens_seen = 0
@@ -148,17 +158,15 @@ def train_steps(
         if eval_every is not None and (
             step % eval_every == 0 or step == num_steps
         ):
-            gradients = [
-                p.grad for p in model.parameters()
-                if p.grad is not None
-            ]
+            
+            # Calculate block-wise gradient norms:
 
-            grad_norm = torch.nn.utils.get_total_norm(
-                gradients,
-                norm_type=2.0
-            ).item()
+            block_gradients = calculate_block_gradients(parameter_groups=parameters_groups)
 
-            history["grad_norm"].append(grad_norm)
+            total_grad_norm = math.sqrt(sum(values["total_gradient"] ** 2 for values in block_gradients.values()))
+
+            history["grad_norm"].append(total_grad_norm)
+            history["block-wise-gradients"].append(block_gradients)
             history["grad_steps"].append(step)
 
 
