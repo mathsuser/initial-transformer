@@ -154,7 +154,7 @@ def main() -> None:
         0.98
       ],
         },
-        num_steps=5000,  # Provisional value pending calibration.
+        num_steps=500,  # Provisional value pending calibration.
         seed=42,
         train_eval_seed=42,
         train_eval_subset_size= 256,

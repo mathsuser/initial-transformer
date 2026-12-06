@@ -124,10 +124,10 @@ def calculate_block_gradients(parameter_groups):
     
     
     for comp, params_list in parameter_groups.items():
-        
+        n_params = 0
+        squared_norm = 0
         for p in params_list:
-            n_params = 0
-            squared_norm = 0
+            
             if p.grad is not None: 
                 n_params += p.numel()
                 squared_norm += p.grad.detach().norm(2)**2
