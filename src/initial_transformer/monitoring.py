@@ -193,6 +193,51 @@ def make_parameter_groups(model):
 
     return component_names   
 
+
+def calculate_block_updates(parameter_groups_before, parameter_groups_after):
+
+    # raise value error if boths dicts do not match
+
+    if parameter_groups_before.keys() != parameter_groups_after.keys():
+        raise ValueError("The dictionaries keys are not equal.")
+
+
+
+    blocks = {name: {"relative_update_norm": None, "absolute_update_norm": 0}
+              for name in parameter_groups_before.keys()}
+
+    
+    
+    for comp, _ in parameter_groups_before.items():
+        
+        abs_update_norm = 0
+        squared_norm_before = 0
+        n_params = 0
+        if len(parameter_groups_before[comp]) != len(parameter_groups_after[comp]):
+            raise ValueError(f"Parameter lists for {comp} have different lengths.")
+        for param_before, param_after in zip(parameter_groups_before[comp],parameter_groups_after[comp]):    
+            
+            if param_before.shape != param_after.shape:
+                raise ValueError(f"Parameters in {comp} have different shapes.")
+            if param_after.grad is not None:
+                n_params += param_after.numel()
+                abs_update_norm +=  (param_after - param_before).detach().norm(2)**2
+                squared_norm_before += param_before.detach().norm(2)**2
+            
+        if n_params == 0:
+                    del blocks[comp]
+        
+        else: 
+            blocks[comp]["absolute_update_norm"] = abs_update_norm.sqrt().item()
+            norm_before = squared_norm_before.sqrt().item()        
+            if norm_before != 0:
+            
+                blocks[comp]["relative_update_norm"] = blocks[comp]["absolute_update_norm"] / norm_before
+        
+    return blocks   
+
+
+
 def estimate_transformer_flops(model, batch_size: int, seq_len: int) -> dict:
     """Estimate matrix-multiplication FLOPs for the current Transformer."""
 

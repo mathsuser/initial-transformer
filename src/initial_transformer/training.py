@@ -2,7 +2,7 @@
 import torch
 import math
 import time 
-from initial_transformer.monitoring import synchronize_device, make_parameter_groups, calculate_block_gradients
+from initial_transformer.monitoring import synchronize_device, make_parameter_groups, calculate_block_gradients, calculate_block_updates
 
 
 _OPTIMIZER_CLASSES = {
@@ -110,7 +110,8 @@ def train_steps(
         "train_block_seconds": [],
         "val_eval_seconds": [],
         "eval_train_seconds": [],
-        "block-wise-gradients": []
+        "block-wise-gradients": [],
+        "block-updates": []
     }
 
     tokens_seen = 0
@@ -142,7 +143,7 @@ def train_steps(
         x, y = x.to(device), y.to(device)
 
         # 3. Optimization
-        optimizer.zero_grad(set_to_none=True)
+        optimizer.zero_grad(set_to_none=True) # Clears existing gradients
 
         _, loss = model(x, y) # returns a standard torch.Tensor object (specifically, a 0-dimensional scalar tensor).
 
@@ -151,7 +152,7 @@ def train_steps(
                 f"Loss is NaN or Inf at step {step}."
             )
         
-        loss.backward()
+        loss.backward() # Computes and accumulates gradients in param.grad
 
 
         # Periodic gradient norm tracking
@@ -169,10 +170,29 @@ def train_steps(
             history["block-wise-gradients"].append(block_gradients)
             history["grad_steps"].append(step)
 
+        
+            parameter_groups_before = {
+                comp: [p.detach().clone() for p in params]
+                for comp, params in parameters_groups.items()
+            }
+            
+                       
 
+        optimizer.step() 	# Updates model parameters and, where applicable, optimizer state
+        
+        if eval_every is not None and (
+                    step % eval_every == 0 or step == num_steps
+                ):
+            block_updates = calculate_block_updates(
+                    parameter_groups_before,
+                    parameters_groups
+                    )
 
-        optimizer.step()
+            history["block-updates"].append(block_updates)
 
+            del parameter_groups_before
+
+        
         # 4. Record training loss
         train_loss = float(loss.detach().cpu()) # Returns a new tensor with the exact same value, but disconnected from PyTorch's computation graph (autograd).
         # .cpu(): Copies the tensor from GPU memory (e.g., cuda:0) to system RAM (CPU) and returns a CPU tensor.

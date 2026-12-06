@@ -251,7 +251,7 @@ def test_infinite_loss_behavior_naive():
             log_every=train_cfg.log_every,
             eval_every=None,
         )
-
+# Test to be made robust later to not include the ValueError behavior from params grouping. 
 def test_infinite_loss_behavior(monkeypatch):
     train_batches, val_batches, model = _make_training_case()
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
@@ -285,3 +285,5 @@ def test_evaluate_no_batch_behavior():
     assert model.training is was_training
 
 
+def test_global_gradient_calculation():
+    return 0
