@@ -3,7 +3,7 @@ import torch
 import math
 import time 
 from initial_transformer.monitoring import synchronize_device, make_parameter_groups, calculate_block_gradients, calculate_block_updates
-
+from torch.nn.utils import clip_grad_norm_ 
 
 _OPTIMIZER_CLASSES = {
     "Adam": torch.optim.Adam,
@@ -84,7 +84,9 @@ def train_steps(
     subset_train_loader = None,
     log_every=10,
     eval_every=50,
-    max_val_batches=None
+    max_val_batches=None,
+    gradient_clipping = False, 
+    max_norm = 1.0
 ) -> dict:
     # Detect the device on which the model resides
     device = next(model.parameters()).device
@@ -111,7 +113,9 @@ def train_steps(
         "val_eval_seconds": [],
         "eval_train_seconds": [],
         "block-wise-gradients": [],
-        "block-updates": []
+        "block-updates": [],
+        "block-wise-gradients-post-clipping": [],
+        "grad_norm-post-clipping": [],
     }
 
     tokens_seen = 0
@@ -176,7 +180,20 @@ def train_steps(
                 for comp, params in parameters_groups.items()
             }
             
-                       
+        if gradient_clipping:
+            clip_grad_norm_(model.parameters(), max_norm=max_norm)
+            if eval_every is not None and (
+                        step % eval_every == 0 or step == num_steps
+                    ):
+                block_gradients_post_clipping = calculate_block_gradients(parameter_groups=parameters_groups)
+
+                total_grad_norm_post_clipping = math.sqrt(sum(values["total_gradient"] ** 2 for values in block_gradients_post_clipping.values()))
+
+                history["grad_norm-post-clipping"].append(total_grad_norm_post_clipping)
+                history["block-wise-gradients-post-clipping"].append(block_gradients_post_clipping)
+                
+
+            
 
         optimizer.step() 	# Updates model parameters and, where applicable, optimizer state
         

@@ -8,6 +8,7 @@ PS: the pad_id parameter in ModelConfig is not used in the current implementatio
 
 from dataclasses import dataclass
 import torch
+import math
 
 ALLOWED_OPTIMIZERS = {"SGD", "Adam", "AdamW"} # List of supported optimizers for this project
 
@@ -93,6 +94,8 @@ class TrainingConfig: # this class defines the configuration parameters for the 
     train_eval_seed: int = 42
     train_eval_subset_size: int = 256
     sampling_seed: int = 47
+    gradient_clipping: bool = False
+    max_norm: float  = 1.0
 
     def __post_init__(self):
 
@@ -101,7 +104,6 @@ class TrainingConfig: # this class defines the configuration parameters for the 
 
         if self.num_steps <= 0:
             raise ValueError("num_steps must be positive")
-
         if self.seed < 0:
             raise ValueError("seed must be non-negative")
         if self.train_eval_seed < 0:
@@ -114,6 +116,8 @@ class TrainingConfig: # this class defines the configuration parameters for the 
             raise ValueError("eval_every must be positive")
         if self.log_every <= 0:
              raise ValueError("log_every must be positive")
+        if self.max_norm <= 0 or not math.isfinite(self.max_norm):
+            raise ValueError("max_norm must be positive and finite. ")
 
 
 

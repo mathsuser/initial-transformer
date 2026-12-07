@@ -148,17 +148,14 @@ def main() -> None:
     training_config = TrainingConfig(
         optimizer_name= "Adam",
         optimizer_kwargs=  {
-      "lr": 0.0005,
-      "betas": [
-        0.9,
-        0.98
-      ],
+      "lr": 0.001,
         },
-        num_steps=500,  # Provisional value pending calibration.
+        num_steps=1000,  # Provisional value pending calibration.
         seed=42,
         train_eval_seed=42,
         train_eval_subset_size= 256,
-        sampling_seed= 103
+        sampling_seed= 103,
+        gradient_clipping= True
 
     )
 
@@ -256,7 +253,8 @@ def main() -> None:
         subset_train_loader = subset_train_loader,
         log_every=log_every,
         eval_every=eval_every,
-        max_val_batches=None
+        max_val_batches=None,
+        gradient_clipping=training_config.gradient_clipping
     )
     history_path = run_dir / "history.json"
     with history_path.open("w", encoding="utf-8") as file : 
