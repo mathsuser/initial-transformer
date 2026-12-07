@@ -137,6 +137,33 @@ def test_block_wise_gradients_share_one_subplot():
         plt.close(fig)
 
 
+@pytest.mark.parametrize("include_block_gradients", [False, True])
+def test_clipped_gradient_norm_uses_its_own_subplot(include_block_gradients):
+    history = {
+        "train_loss": [3.0, 2.5],
+        "grad_steps": [1, 2],
+        "grad_norm": [2.0, 1.5],
+        "grad_norm-post-clipping": [1.0, 0.9],
+    }
+    if include_block_gradients:
+        history["block-wise-gradients"] = [
+            {"self_attention": {"scaled_gradient": 0.4}},
+            {"self_attention": {"scaled_gradient": 0.3}},
+        ]
+
+    fig = plot_training_history(history)
+
+    try:
+        expected_axes = 4 if include_block_gradients else 3
+        assert len(fig.axes) == expected_axes
+        clipped_ax = fig.axes[-1]
+        assert clipped_ax.get_ylabel() == "Clipped Gradient norm"
+        assert len(clipped_ax.lines) == 1
+        assert_line_data(clipped_ax.lines[0], [1, 2], [1.0, 0.9])
+    finally:
+        plt.close(fig)
+
+
 @pytest.mark.parametrize(
     "history, error_message",
     [

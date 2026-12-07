@@ -11,6 +11,7 @@ def plot_training_history(history):
     grad_norm = history.get("grad_norm", [])
     block_wise_grad = history.get("block-wise-gradients", [])
     eval_train_loss = history.get("eval_train_loss", [])
+    grad_norm_clipped = history.get("grad_norm-post-clipping", [])
             
         
 
@@ -28,8 +29,22 @@ def plot_training_history(history):
     if len(grad_steps) != len(grad_norm):
         raise ValueError("Gradient steps and norms must have equal lengths.")
 
+    if grad_norm_clipped and len(grad_steps) != len(grad_norm_clipped):
+        raise ValueError("Gradient steps and clipped gradient norms must have equal lengths.")
+
+    if block_wise_grad and len(grad_steps) != len(block_wise_grad):
+        raise ValueError("Gradient steps and block-wise gradients must have equal lengths.")
+
     # Determine how many plots are available
-    n_plots = 1 + bool(val_loss) + bool(eval_train_loss) + bool(grad_norm) + bool(block_wise_grad)
+    has_gap = bool(val_loss and eval_train_loss)
+    n_plots = (
+        1
+        + bool(val_loss)
+        + has_gap
+        + bool(grad_norm)
+        + bool(block_wise_grad)
+        + bool(grad_norm_clipped)
+    )
 
     fig, axes = plt.subplots(
         n_plots, 1,
@@ -47,9 +62,12 @@ def plot_training_history(history):
     axes[0].set_ylabel("Cross-entropy")
     axes[0].legend()
 
+    plot_idx = 1
+
     # Plot 2: Evaluation losses
     if val_loss:
-        ax = axes[1]
+        ax = axes[plot_idx]
+        plot_idx += 1
 
         ax.plot(val_steps, val_loss, label="Validation loss")
 
@@ -64,28 +82,31 @@ def plot_training_history(history):
         ax.legend()
 
     # Plot 3: Generalisation gap
-    if eval_train_loss:
+    if has_gap:
         gap = [
             v - t for v, t in zip(val_loss, eval_train_loss)
         ]
 
-        ax = axes[2]
+        ax = axes[plot_idx]
+        plot_idx += 1
         ax.plot(val_steps, gap, label="Generalisation gap")
         ax.axhline(0, linestyle="--", color="gray")
         ax.set_ylabel("Loss difference")
         ax.legend()
 
     if grad_norm:
-        ax = axes[3]
+        ax = axes[plot_idx]
+        plot_idx += 1
         ax.plot(grad_steps, grad_norm, label="Gradient norm")
         ax.set_ylabel("Gradient norm")
         ax.legend()
 
     if block_wise_grad:
-        ax = axes[-1]
+        ax = axes[plot_idx]
+        plot_idx += 1
         block_names = dict.fromkeys(
-    name for step_values in block_wise_grad for name in step_values
-)
+            name for step_values in block_wise_grad for name in step_values
+        )
         for name in block_names:
             values = [
                 step_values.get(name, {}).get("scaled_gradient", float("nan"))
@@ -95,6 +116,13 @@ def plot_training_history(history):
 
         ax.set_ylabel("Scaled gradient norm")
         ax.legend(title="Block")
+
+    if grad_norm_clipped:
+        ax = axes[plot_idx]
+        ax.plot(grad_steps, grad_norm_clipped, label="Clipped Gradient norm")
+        ax.set_ylabel("Clipped Gradient norm")
+        ax.legend()
+
 
 
     # Common formatting

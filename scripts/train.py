@@ -155,7 +155,8 @@ def main() -> None:
         train_eval_seed=42,
         train_eval_subset_size= 256,
         sampling_seed= 103,
-        gradient_clipping= True
+        gradient_clipping= True,
+        max_norm=0.3
 
     )
 
@@ -254,7 +255,8 @@ def main() -> None:
         log_every=log_every,
         eval_every=eval_every,
         max_val_batches=None,
-        gradient_clipping=training_config.gradient_clipping
+        gradient_clipping=training_config.gradient_clipping,
+        max_norm=training_config.max_norm
     )
     history_path = run_dir / "history.json"
     with history_path.open("w", encoding="utf-8") as file : 
