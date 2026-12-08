@@ -20,7 +20,7 @@ def test_runtime_config():
 
 def test_data_config_invalid_batch_size():
     with pytest.raises(ValueError):
-        DataConfig(batch_size=0)
+        DataConfig(micro_batch_size=0)
 
 
 def test_training_config_invalid_train_eval_seed():

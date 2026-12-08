@@ -64,7 +64,7 @@ class DataConfig: # this class defines the configuration parameters for the data
     context_length: int = 32
     train_stride: int = 8
     val_stride: int = 32
-    batch_size: int = 16
+    micro_batch_size: int = 8
 
     def __post_init__(self):
         if not (0.0 < self.train_fraction < 1.0):
@@ -79,7 +79,7 @@ class DataConfig: # this class defines the configuration parameters for the data
         if self.val_stride <= 0:
             raise ValueError("val_stride must be positive")
 
-        if self.batch_size <= 0:
+        if self.micro_batch_size <= 0:
             raise ValueError("batch_size must be positive")
 
 
@@ -96,7 +96,7 @@ class TrainingConfig: # this class defines the configuration parameters for the 
     sampling_seed: int = 47
     gradient_clipping: bool = False
     max_norm: float  = 1.0
-
+    gradient_accumulation_steps: int = 8
     def __post_init__(self):
 
         if self.optimizer_name not in ALLOWED_OPTIMIZERS:
@@ -118,6 +118,11 @@ class TrainingConfig: # this class defines the configuration parameters for the 
              raise ValueError("log_every must be positive")
         if self.max_norm <= 0 or not math.isfinite(self.max_norm):
             raise ValueError("max_norm must be positive and finite. ")
+        if not isinstance(self.gradient_accumulation_steps, int):
+            raise TypeError("gradient_accumulation_steps must be an integer.")
+        if self.gradient_accumulation_steps < 1:
+            raise ValueError("gradient_accumulation_steps must be >= 1.")
+        
 
 
 

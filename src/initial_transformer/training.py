@@ -86,7 +86,8 @@ def train_steps(
     eval_every=50,
     max_val_batches=None,
     gradient_clipping = False, 
-    max_norm = 1.0
+    max_norm = 1.0,
+    gradient_accumulation_steps: int = 1
 ) -> dict:
     # Detect the device on which the model resides
     device = next(model.parameters()).device
@@ -127,36 +128,66 @@ def train_steps(
     
     for step in range(1, num_steps + 1):
 
-        # 1. Retrieve next batch
-        try:
-            batch = next(iterator)
-        except StopIteration: # Here, all batches of the current epoch have already been consumed, 
-            # a new epoch is initiated with a new random permutation
-            iterator = iter(train_loader)
-            try:
+
+
+        micro_batches = {
+            "n_tokens": [],
+            "batches": []
+        }
+        for k in range(gradient_accumulation_steps):
+            try: 
                 batch = next(iterator)
-            except StopIteration as exc:
-                raise ValueError(
-                    f"train_loader could not supply a batch at step {step}. "
-                    "Provide enough batches for num_steps or a loader that can restart."
-                ) from exc
-
-        x, y = batch
-
-        # 2. Transfer batch to model device
-        x, y = x.to(device), y.to(device)
+                x, y = batch
+                micro_batches["n_tokens"].append(y.numel())
+                micro_batches["batches"].append(batch)
+            except StopIteration:
+                try: 
+                    iterator = iter(train_loader)
+                    if micro_batches["batches"]:
+                        break
+                    else: 
+                        batch = next(iterator)
+                        micro_batches["batches"].append(batch)
+                        micro_batches["n_tokens"].append(y.numel())
+                except StopIteration as exc:
+                    raise ValueError(
+                                    f"train_loader could not supply a batch at step {step}. "
+                                    "Provide enough batches for num_steps or a loader that can restart."
+                                ) from exc
 
         # 3. Optimization
-        optimizer.zero_grad(set_to_none=True) # Clears existing gradients
+        optimizer.zero_grad(set_to_none=True) # Clears existing gradients 
+        # for x, y in micro_batches:
 
-        _, loss = model(x, y) # returns a standard torch.Tensor object (specifically, a 0-dimensional scalar tensor).
+            # Transfer micro-batch to device
+            # Forward pass
+            # Check loss validity
+            
+            # Backward pass
+            # Accumulate loss for reporting
+        M_k = sum(micro_batches["n_tokens"])
+        if M_k == 0:
+            raise ValueError("The accumulated batches contain no target tokens.")
 
-        if torch.isnan(loss) or torch.isinf(loss):
-            raise ValueError(
-                f"Loss is NaN or Inf at step {step}."
-            )
-        
-        loss.backward() # Computes and accumulates gradients in param.grad
+        loss_sum = 0.0
+
+        for n_tokens, batch in zip(
+            micro_batches["n_tokens"],
+            micro_batches["batches"],
+            strict=True,
+        ):
+            x, y = batch
+            x, y = x.to(device), y.to(device)
+
+            _, loss = model(x, y) # returns a standard torch.Tensor object (specifically, a 0-dimensional scalar tensor).
+
+            if not torch.isfinite(loss).item():
+                raise ValueError(f"Loss is NaN or Inf at step {step}.")
+
+            (loss * (n_tokens / M_k)).backward() # Computes and accumulates gradients for the scaled loss in param.grad
+            loss_sum += loss.detach().item() * n_tokens # when the tensor resides on an accelerator such as MPS or CUDA, .item() requires synchronisation to make its scalar value available to Python.
+
+        mean_loss = loss_sum / M_k  # to report downstream
 
 
         # Periodic gradient norm tracking
@@ -211,13 +242,13 @@ def train_steps(
 
         
         # 4. Record training loss
-        train_loss = float(loss.detach().cpu()) # Returns a new tensor with the exact same value, but disconnected from PyTorch's computation graph (autograd).
-        # .cpu(): Copies the tensor from GPU memory (e.g., cuda:0) to system RAM (CPU) and returns a CPU tensor.
+        train_loss = mean_loss
         history["train_loss"].append(train_loss)
 
+
         # 5. Count processed training tokens
-        batch_tokens = y.numel()
-        tokens_seen += batch_tokens
+        
+        tokens_seen += M_k
 
         history["train_tokens_seen"].append(tokens_seen)
 

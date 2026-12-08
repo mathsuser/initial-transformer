@@ -136,7 +136,7 @@ def main() -> None:
     context_length=128,
     train_stride=128,
     val_stride=128,
-    batch_size=8,
+    micro_batch_size=4,
 )
 
     train_dataset = NextTokenDataset(train_ids, context_length=data_config.context_length, stride=data_config.train_stride)
@@ -187,10 +187,10 @@ def main() -> None:
 
     # 4. Create DataLoaders for training, validation, test, and training-subset datasets
     g_shuffle = torch.Generator().manual_seed(training_config.sampling_seed)
-    train_loader = DataLoader(train_dataset, batch_size=data_config.batch_size, shuffle=True, generator=g_shuffle)
-    validation_loader = DataLoader(validation_dataset, batch_size=data_config.batch_size, shuffle=False)
-    test_loader = DataLoader(test_dataset, batch_size=data_config.batch_size, shuffle=False)
-    subset_train_loader = DataLoader( subset_train, batch_size=data_config.batch_size, shuffle=False)
+    train_loader = DataLoader(train_dataset, batch_size=data_config.micro_batch_size, shuffle=True, generator=g_shuffle)
+    validation_loader = DataLoader(validation_dataset, batch_size=data_config.micro_batch_size, shuffle=False)
+    test_loader = DataLoader(test_dataset, batch_size=data_config.micro_batch_size, shuffle=False)
+    subset_train_loader = DataLoader( subset_train, batch_size=data_config.micro_batch_size, shuffle=False)
 
     # 5. Instantiate the model, setup device and move model to device
 
