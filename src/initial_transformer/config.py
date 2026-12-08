@@ -96,7 +96,7 @@ class TrainingConfig: # this class defines the configuration parameters for the 
     sampling_seed: int = 47
     gradient_clipping: bool = False
     max_norm: float  = 1.0
-    gradient_accumulation_steps: int = 8
+    gradient_accumulation_steps: int = 1
     def __post_init__(self):
 
         if self.optimizer_name not in ALLOWED_OPTIMIZERS:

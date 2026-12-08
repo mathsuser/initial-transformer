@@ -147,6 +147,7 @@ def train_steps(
                         break
                     else: 
                         batch = next(iterator)
+                        x, y = batch
                         micro_batches["batches"].append(batch)
                         micro_batches["n_tokens"].append(y.numel())
                 except StopIteration as exc:
