@@ -57,3 +57,40 @@ def test_inference_config_invalid_seed():
     with pytest.raises(ValueError):
         InferenceConfig(seed=-1)
 
+
+#Parameter	Test values
+def test_gradient_accumulation_steps():
+    training_config_default = TrainingConfig()
+    training_config_valid = TrainingConfig(gradient_accumulation_steps=8)
+    
+
+    assert training_config_default.gradient_accumulation_steps ==1
+    assert training_config_valid.gradient_accumulation_steps ==8
+    with pytest.raises(TypeError):
+        TrainingConfig(gradient_accumulation_steps=5.88)
+
+
+def test_max_norm(): 
+    training_config = TrainingConfig(max_norm=0.3)
+    assert training_config.max_norm == 0.3
+    with pytest.raises(ValueError):
+        TrainingConfig(max_norm=0)
+        TrainingConfig(max_norm=float("inf"))
+        TrainingConfig(max_norm=-1)
+        TrainingConfig(max_norm=float("nan"))
+
+
+def test_grad_clipping_default():
+    training_config = TrainingConfig()
+    assert training_config.gradient_clipping == False
+
+def test_grad_clipping_default():
+    training_config = TrainingConfig()
+    assert training_config.gradient_clipping == False
+
+def test_sampling_seed():
+    training_config = TrainingConfig(sampling_seed=23)
+    assert training_config.sampling_seed == 23
+    with pytest.raises(ValueError):
+        TrainingConfig(sampling_seed=-1)
+

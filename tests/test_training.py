@@ -220,7 +220,123 @@ class ControlledModel(nn.Module):
         hidden = self.embedding(input_ids)  # (B, T, d_ff)
         logits = self.logit_layer(hidden)   # (B, T, vocab_size)
         loss = torch.tensor(float("inf"), device=input_ids.device)
+
         return logits, loss
+
+
+class ControlledModel_1(nn.Module):
+    def __init__(self, vocab_size=5, d_ff = 1):
+        super().__init__()
+
+        self.vocab_size = vocab_size
+        self.d_ff = d_ff
+        self.embedding = nn.Embedding(vocab_size, d_ff)
+        self.logit_layer = nn.Linear(d_ff, vocab_size)
+
+    def forward(self, input_ids, targets=None):
+        B, T = input_ids.shape
+        # Construct logits for every position: (B, T, V)
+        hidden = self.embedding(input_ids)  # (B, T, d_ff)
+        logits = self.logit_layer(hidden)   # (B, T, vocab_size)
+        loss = logits.square().mean()
+        return logits, loss
+
+def test_gradient_accumulation_default_behavior():
+    torch.manual_seed(23)
+    model = ControlledModel_1(vocab_size=12)
+    import copy
+    model_ref = copy.deepcopy(model)
+    model_train = copy.deepcopy(model)
+    input_ids = torch.tensor([
+        [0, 1, 2],
+        [2, 3, 4]
+        ])
+    # (x, y) pairs; x and y must have the same shape
+    train_batches = [
+            (torch.tensor([[0, 1], [2, 3]]), torch.tensor([[1, 2], [3, 4]])),
+            
+            
+            (torch.tensor([[4, 5], [6, 7]]), torch.tensor([[5, 6], [7, 8]])),
+                 
+            (torch.tensor([[8, 9]]), torch.tensor([[9, 10]]))
+        ]
+    train_cfg = TrainingConfig(num_steps=2, eval_every=1,log_every=1)
+    optimizer_ref = torch.optim.SGD(model_ref.parameters(), lr=1)
+    optimizer_train = torch.optim.SGD(model_train.parameters(), lr=1)
+    
+
+    # train the model using train_steps: 
+    history = train_steps(
+                    model=model_train,
+                    train_loader=train_batches,
+                    optimizer=optimizer_train,
+                    num_steps=train_cfg.num_steps,
+                    log_every=train_cfg.log_every,
+                    eval_every=None,
+                )
+    
+    print(history)
+    # calculate expected values independently using model_reference
+
+    ref_loss = []
+    theta_ref = []
+    grad_ref = []
+
+    for x, y in train_batches[:2]:
+        theta_ref.append({
+    name: param.detach().clone()
+    for name, param in model_ref.named_parameters()
+    })
+        model_ref.zero_grad(set_to_none=True)
+        _, loss = model_ref(x)  # ControlledModel_1's toy loss uses x
+        ref_loss.append(loss.detach().item())
+        loss.backward()
+        grad_ref.append({
+            name: param.grad.detach().clone()
+            for name, param in model_ref.named_parameters()
+        } )
+        optimizer_ref.step()
+
+    assert history["train_loss"] == pytest.approx(ref_loss, rel=1e-6, abs=1e-6) #compare both losses
+    
+    # get thetas and gradients at the end of training
+    theta_2_ref = {name: param.detach().clone()
+                     for name, param in model_ref.named_parameters()}
+    theta_2_train = {name: param.detach().clone()
+                         for name, param in model_train.named_parameters()}
+
+    
+    grad_2_ref = {
+            name: param.grad.detach().clone()
+            for name, param in model_ref.named_parameters()
+        }
+    
+    grad_2_train = {
+                name: param.grad.detach().clone()
+                for name, param in model_train.named_parameters()
+            }
+    assert grad_2_ref.keys() == grad_2_train.keys()
+
+    for name in grad_2_ref:
+        torch.testing.assert_close(
+            grad_2_ref[name],
+            grad_2_train[name],
+            rtol=1e-6,
+            atol=1e-6,
+        )
+
+    for name in theta_2_ref:
+            torch.testing.assert_close(
+                theta_2_ref[name],
+                theta_2_train[name],
+                rtol=1e-6,
+                atol=1e-6,
+            )    
+
+        
+
+
+
 def test_infinite_loss_behavior_naive():
     model = ControlledModel()
     input_ids = torch.tensor([

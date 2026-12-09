@@ -31,7 +31,8 @@ The test suite described in this document concern the set of tests that have bee
     3. device synchronisation test to make sure the synchornize_device module is invoked at the required timing boundaries so asynchronous accelerator work is completed before elapsed time is recorded;
     4. CPU memory snapshot test verifying that process RSS is converted from bytes to MiB and that invalid process arguments are rejected;
     5. Accelerator memory snapshot test verifying CPU, CUDA, and MPS memory reporting, CUDA peak-memory counter resets, and rejection of unsupported devices;
-    6. FLOP and FLOP per s estimators tests and parameter breakdown tests to test the correctness of the operations. 
+    6. FLOP and FLOP per s estimators tests and parameter breakdown tests to test the correctness of the operations; 
+    7. gradient accumulation default behaviour test verifying that when gradient accumulation option is active and set to one, the training leads to the same loss values, and same parameters trajectory under the same SGD optimiser with the same fixed parameters.
 
 - The test_inference tests cover the inference behaviour implemented in this project. It includes
     1. Greedy decoding testing that verifies that generation selects the highest-probability token at each step;

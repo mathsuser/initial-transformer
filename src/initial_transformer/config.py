@@ -116,7 +116,7 @@ class TrainingConfig: # this class defines the configuration parameters for the 
             raise ValueError("eval_every must be positive")
         if self.log_every <= 0:
              raise ValueError("log_every must be positive")
-        if self.max_norm <= 0 or not math.isfinite(self.max_norm):
+        if self.max_norm < 0 or not math.isfinite(self.max_norm):
             raise ValueError("max_norm must be positive and finite. ")
         if not isinstance(self.gradient_accumulation_steps, int):
             raise TypeError("gradient_accumulation_steps must be an integer.")
