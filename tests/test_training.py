@@ -8,6 +8,7 @@ from initial_transformer.training import *
 import torch
 import math
 import pytest
+import copy
 
 
 # 1. setup a training case
@@ -241,16 +242,412 @@ class ControlledModel_1(nn.Module):
         loss = logits.square().mean()
         return logits, loss
 
+def test_gradient_accumulation_unequal_micro_batch_sizes():
+    torch.manual_seed(23)
+    model = ControlledModel_1(vocab_size=60)
+    model_ref = copy.deepcopy(model)
+    model_train = copy.deepcopy(model)
+    train_cfg = TrainingConfig(num_steps=1, eval_every=1,log_every=1)
+    optimizer_ref = torch.optim.SGD(model_ref.parameters(), lr=1)
+    optimizer_train = torch.optim.SGD(model_train.parameters(), lr=1)  
+    # Batch 1: 2 sequences, 4 target tokens
+
+    x_1 = torch.tensor([[10, 11],
+                  [20, 21]])  # inputs
+
+    y_1 = torch.tensor([[11, 12],
+                  [21, 22]])  # next-token targets
+    # Batch 2: 1 sequence, 2 target tokens. 
+    x_2 = torch.tensor([[30, 31]])  # inputs, shape (1, 2)
+    y_2 = torch.tensor([[31, 32]])  # targets, shape (1, 2)
+
+    train_batches = [(x_1, y_1), (x_2, y_2)]
+    
+    # calculate independently the updated gradient for each batch
+    model_ref.zero_grad(set_to_none=True)
+    _, loss_1 = model_ref(x_1)  # ControlledModel_1's toy loss uses x
+    ref_loss_1 = loss_1.detach().item()
+    loss_1.backward()
+    grad_ref_1 = {
+                name: param.grad.detach().clone()
+                for name, param in model_ref.named_parameters()
+            } 
+    model_ref.zero_grad(set_to_none=True)
+    _, loss_2 = model_ref(x_2)  # ControlledModel_1's toy loss uses x
+    ref_loss_2 = loss_2.detach().item()
+    loss_2.backward()
+    grad_ref_2 = {
+                    name: param.grad.detach().clone()
+                    for name, param in model_ref.named_parameters()
+                }
+    assert grad_ref_1.keys() == grad_ref_2.keys()
+    grad_expected =  {
+                    name: (4/6) * grad_ref_1[name] + (2/6)* grad_ref_2[name]
+                    for name in grad_ref_1
+                } 
+    
+    # train the model using train_steps: 
+    history = train_steps(
+                    model=model_train,
+                    train_loader=train_batches,
+                    optimizer=optimizer_train,
+                    num_steps=train_cfg.num_steps,
+                    log_every=train_cfg.log_every,
+                    eval_every=None,
+                    gradient_accumulation_steps= 2
+                )    
+    grad_model = {
+                    name: param.grad.detach().clone()
+                    for name, param in model_train.named_parameters()
+                }
+    
+    assert grad_model.keys() == grad_expected.keys()
+
+    for name in grad_expected:
+            torch.testing.assert_close(
+                grad_expected[name],
+                grad_model[name],
+                rtol=1e-6,
+                atol=1e-6,
+            )
+
+    assert history["train_tokens_seen"] == [6]
+
+    expected_loss = (4/6) * ref_loss_1 + (2/6) * ref_loss_2
+
+    assert history["train_loss"] == pytest.approx(
+        [expected_loss], rel=1e-6, abs=1e-6
+        )
+        
+# Successive accumulation windows	Gradient resetting and successive parameter updates	Pending
+
+def test_gradient_accumulation_successive_accumulation_windows():
+    torch.manual_seed(23)
+    train_batches = [
+        (torch.tensor([[10, 11],
+                  [20, 21]]),
+        
+        torch.tensor([[11, 12],
+                  [21, 22]])),
+
+        (torch.tensor([[12, 13],
+                          [22, 23]]),
+                
+        torch.tensor([[13, 14],
+                          [23, 24]])),
+
+        (torch.tensor([[14, 15], [24, 25]]),
+        torch.tensor([[15, 16], [25, 26]])),
+
+        (torch.tensor([[16, 17], [26, 27]]),
+        torch.tensor([[17, 18], [27, 28]])),
+    ]
+    x_ref_1 = torch.cat([x for x, _ in train_batches[:2]], dim=0)
+    x_ref_2 = torch.cat([x for x, _ in train_batches[2:]], dim=0)
+    model = ControlledModel_1(vocab_size=30)
+    model_ref = copy.deepcopy(model)
+    model_train = copy.deepcopy(model)
+    train_cfg = TrainingConfig(num_steps=2,log_every=1)
+    optimizer_ref = torch.optim.SGD(model_ref.parameters(), lr=1)
+    optimizer_train = torch.optim.SGD(model_train.parameters(), lr=1)
+
+    # train the model using train_steps: 
+    history = train_steps(
+                        model=model_train,
+                        train_loader=train_batches,
+                        optimizer=optimizer_train,
+                        num_steps=train_cfg.num_steps,
+                        log_every=train_cfg.log_every,
+                        eval_every=None,
+                        gradient_accumulation_steps= 2
+                    )
+    
+    ref_loss = []
+    model_ref.zero_grad(set_to_none=True)
+    _, loss = model_ref(x_ref_1)  # ControlledModel_1's toy loss uses x_ref one large batch
+    ref_loss.append(loss.detach().item())
+    loss.backward()
+    optimizer_ref.step()
+    model_ref.zero_grad(set_to_none=True)
+    _, loss = model_ref(x_ref_2)  # ControlledModel_1's toy loss uses x_ref one large batch
+    ref_loss.append(loss.detach().item())
+    loss.backward()
+    grad_ref = {
+        name: param.grad.detach().clone()
+        for name, param in model_ref.named_parameters()
+    }
+    optimizer_ref.step()
+
+    assert history["train_loss"] == pytest.approx(ref_loss, rel=1e-6, abs=1e-6) #compare both losses
+
+    theta_ref = {
+        name: param.detach().clone()
+        for name, param in model_ref.named_parameters()
+    }
+    theta_train = {
+        name: param.detach().clone()
+        for name, param in model_train.named_parameters()
+    }
+    grad_train = {
+        name: param.grad.detach().clone()
+        for name, param in model_train.named_parameters()
+    }
+
+    assert theta_ref.keys() == theta_train.keys()
+    for name in theta_ref:
+        torch.testing.assert_close(
+            theta_ref[name],
+            theta_train[name],
+            rtol=1e-6,
+            atol=1e-6,
+        )
+
+    assert grad_ref.keys() == grad_train.keys()
+    for name in grad_ref:
+        torch.testing.assert_close(
+            grad_ref[name],
+            grad_train[name],
+            rtol=1e-6,
+            atol=1e-6,
+        )
+    
+# Epoch-boundary handling	Incomplete windows, iterator restart, \(K\) exceeding available batches	Pending
+def test_gradient_accumulation_epoch_handling():
+    torch.manual_seed(23)
+    model = ControlledModel_1(vocab_size=30)
+    train_cfg = TrainingConfig(num_steps=2,log_every=1)
+    optimizer = torch.optim.SGD(model.parameters(), lr=1)
+    train_batches = [
+            (torch.tensor([[1, 2],
+                      [3, 4]]),
+            
+            torch.tensor([[5, 6],
+                      [7, 8]])),]
+
+    history = train_steps(
+                        model=model,
+                        train_loader=train_batches,
+                        optimizer=optimizer,
+                        num_steps=train_cfg.num_steps,
+                        log_every=train_cfg.log_every,
+                        eval_every=None,
+                        gradient_accumulation_steps= 4
+                    )
+    assert history["train_tokens_seen"] == [4, 8]
+        
+def test_gradient_accumulation_successive_accumulation_windows():
+    torch.manual_seed(23)
+
+    train_batches = [
+        (torch.tensor([[0, 1], [10, 11]]),
+         torch.tensor([[1, 2], [11, 12]])),
+        (torch.tensor([[2, 3], [12, 13]]),
+         torch.tensor([[3, 4], [13, 14]])),
+        (torch.tensor([[4, 5], [14, 15]]),
+         torch.tensor([[5, 6], [15, 16]])),
+        (torch.tensor([[6, 7], [16, 17]]),
+         torch.tensor([[7, 8], [17, 18]])),
+        (torch.tensor([[8, 9], [18, 19]]),
+         torch.tensor([[9, 10], [19, 20]])),
+    ]
+
+    model = ControlledModel_1(vocab_size=30)
+    model_ref = copy.deepcopy(model)
+    model_train = copy.deepcopy(model)
+
+    optimizer_ref = torch.optim.SGD(model_ref.parameters(), lr=0.05)
+    optimizer_train = torch.optim.SGD(model_train.parameters(), lr=0.05)
+
+    # Reference windows: batches 1–2, 3–4, 5, then 1–2 after restart.
+    ref_windows = [
+        train_batches[0:2],
+        train_batches[2:4],
+        train_batches[4:5],
+        train_batches[0:2],
+    ]
+
+    ref_losses = []
+    for window in ref_windows:
+        x_ref = torch.cat([x for x, _ in window], dim=0)
+
+        model_ref.zero_grad(set_to_none=True)
+        _, loss = model_ref(x_ref)
+        ref_losses.append(loss.detach().item())
+        loss.backward()
+        optimizer_ref.step()
+
+    history = train_steps(
+        model=model_train,
+        train_loader=train_batches,
+        optimizer=optimizer_train,
+        num_steps=4,
+        log_every=1,
+        eval_every=None,
+        gradient_accumulation_steps=2,
+    )
+
+    assert history["train_tokens_seen"] == [8, 16, 20, 28]
+    assert history["train_loss"] == pytest.approx(
+        ref_losses, rel=1e-6, abs=1e-6
+    )
+
+    theta_ref = {
+        name: param.detach().clone()
+        for name, param in model_ref.named_parameters()
+    }
+    theta_train = {
+        name: param.detach().clone()
+        for name, param in model_train.named_parameters()
+    }
+    grad_ref = {
+        name: param.grad.detach().clone()
+        for name, param in model_ref.named_parameters()
+    }
+    grad_train = {
+        name: param.grad.detach().clone()
+        for name, param in model_train.named_parameters()
+    }
+
+    assert theta_ref.keys() == theta_train.keys()
+    for name in theta_ref:
+        torch.testing.assert_close(theta_ref[name], theta_train[name])
+
+    assert grad_ref.keys() == grad_train.keys()
+    for name in grad_ref:
+        torch.testing.assert_close(grad_ref[name], grad_train[name])
+
+
+
+
+def test_gradient_accumulation_failures():
+    torch.manual_seed(23)
+    model = ControlledModel_1(vocab_size=12)
+    model_inf_loss = ControlledModel(vocab_size=20)
+    input_ids = [
+        (torch.tensor([[1, 2],
+                  [3, 4]]),
+        
+        torch.tensor([[5, 6],
+                  [7, 8]])),]
+    train_loader = iter(input_ids)
+    empty_train_batches = torch.tensor([])
+    train_cfg = TrainingConfig(num_steps=2,log_every=1)
+    optimizer = torch.optim.SGD(model.parameters(), lr=1)
+    optimizer_inf_loss = torch.optim.SGD(model_inf_loss.parameters(), lr=1)
+
+    with pytest.raises(ValueError, match="train_loader could not supply a batch at step 1. Provide enough batches for num_steps or a loader that can restart."):
+        # train the model using train_steps: 
+        history = train_steps(
+                        model=model,
+                        train_loader=empty_train_batches,
+                        optimizer=optimizer,
+                        num_steps=train_cfg.num_steps,
+                        log_every=train_cfg.log_every,
+                        eval_every=None,
+                        gradient_accumulation_steps= 2
+                    )        
+    with pytest.raises(ValueError, match="Loss is NaN or Inf at step 1."):
+        _ = train_steps(
+                        model=model_inf_loss,
+                        train_loader=input_ids,
+                        optimizer=optimizer_inf_loss,
+                        num_steps=train_cfg.num_steps,
+                        log_every=train_cfg.log_every,
+                        eval_every=None,
+                        gradient_accumulation_steps= 2
+                    ) 
+    with pytest.raises(ValueError, match="train_loader could not supply a batch at step 2. Provide enough batches for num_steps or a loader that can restart."):
+            # train the model using train_steps: 
+            history = train_steps(
+                            model=model,
+                            train_loader=train_loader,
+                            optimizer=optimizer,
+                            num_steps=train_cfg.num_steps,
+                            log_every=train_cfg.log_every,
+                            eval_every=None,
+                            gradient_accumulation_steps= 2
+                        )        
+
+
+def test_gradient_accumulation_behavior(): 
+    torch.manual_seed(23)
+    model = ControlledModel_1(vocab_size=12)
+    model_ref = copy.deepcopy(model)
+    model_train = copy.deepcopy(model)
+    # (x, y) pairs; x and y must have the same shape
+    train_micro_batches = [
+            (torch.tensor([[0, 1], [2, 3]]), torch.tensor([[1, 2], [3, 4]])),
+            
+            
+            (torch.tensor([[4, 5], [6, 7]]), torch.tensor([[5, 6], [7, 8]])),
+        ]
+    x_ref = torch.cat([x for x, _ in train_micro_batches], dim=0)
+
+    train_cfg = TrainingConfig(num_steps=1, eval_every=1,log_every=1)
+    optimizer_ref = torch.optim.SGD(model_ref.parameters(), lr=1)
+    optimizer_train = torch.optim.SGD(model_train.parameters(), lr=1)
+    # train the model using train_steps: 
+    history = train_steps(
+                    model=model_train,
+                    train_loader=train_micro_batches,
+                    optimizer=optimizer_train,
+                    num_steps=train_cfg.num_steps,
+                    log_every=train_cfg.log_every,
+                    eval_every=None,
+                    gradient_accumulation_steps= 2
+                )
+    
+    # calculate independently the updated gradient and parameters
+    model_ref.zero_grad(set_to_none=True)
+    _, loss = model_ref(x_ref)  # ControlledModel_1's toy loss uses x
+    ref_loss = loss.detach().item()
+    loss.backward()
+    optimizer_ref.step()
+
+    # get the grads and thetas
+
+    assert math.isclose(ref_loss, history["train_loss"][-1], rel_tol=1e-6, abs_tol=1e-6)
+
+    theta_ref = {name: param.detach().clone()
+                     for name, param in model_ref.named_parameters()}
+    theta_train = {name: param.detach().clone()
+                         for name, param in model_train.named_parameters()}
+
+    
+    grad_ref = {
+            name: param.grad.detach().clone()
+            for name, param in model_ref.named_parameters()
+        }
+    
+    grad_train = {
+                name: param.grad.detach().clone()
+                for name, param in model_train.named_parameters()
+            }
+    assert grad_ref.keys() == grad_train.keys()
+
+    for name in grad_ref:
+        torch.testing.assert_close(
+            grad_ref[name],
+            grad_train[name],
+            rtol=1e-6,
+            atol=1e-6,
+        )
+
+    for name in theta_ref:
+            torch.testing.assert_close(
+                theta_ref[name],
+                theta_train[name],
+                rtol=1e-6,
+                atol=1e-6,
+            )   
+    assert len(history["train_loss"]) == 1             
+
 def test_gradient_accumulation_default_behavior():
     torch.manual_seed(23)
     model = ControlledModel_1(vocab_size=12)
     import copy
     model_ref = copy.deepcopy(model)
     model_train = copy.deepcopy(model)
-    input_ids = torch.tensor([
-        [0, 1, 2],
-        [2, 3, 4]
-        ])
     # (x, y) pairs; x and y must have the same shape
     train_batches = [
             (torch.tensor([[0, 1], [2, 3]]), torch.tensor([[1, 2], [3, 4]])),
@@ -263,7 +660,6 @@ def test_gradient_accumulation_default_behavior():
     train_cfg = TrainingConfig(num_steps=2, eval_every=1,log_every=1)
     optimizer_ref = torch.optim.SGD(model_ref.parameters(), lr=1)
     optimizer_train = torch.optim.SGD(model_train.parameters(), lr=1)
-    
 
     # train the model using train_steps: 
     history = train_steps(
@@ -275,26 +671,16 @@ def test_gradient_accumulation_default_behavior():
                     eval_every=None,
                 )
     
-    print(history)
+    
     # calculate expected values independently using model_reference
 
     ref_loss = []
-    theta_ref = []
-    grad_ref = []
 
-    for x, y in train_batches[:2]:
-        theta_ref.append({
-    name: param.detach().clone()
-    for name, param in model_ref.named_parameters()
-    })
+    for x, _ in train_batches[:2]:
         model_ref.zero_grad(set_to_none=True)
         _, loss = model_ref(x)  # ControlledModel_1's toy loss uses x
         ref_loss.append(loss.detach().item())
         loss.backward()
-        grad_ref.append({
-            name: param.grad.detach().clone()
-            for name, param in model_ref.named_parameters()
-        } )
         optimizer_ref.step()
 
     assert history["train_loss"] == pytest.approx(ref_loss, rel=1e-6, abs=1e-6) #compare both losses
