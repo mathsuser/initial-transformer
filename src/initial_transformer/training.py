@@ -2,8 +2,9 @@
 import torch
 import math
 import time 
-from initial_transformer.monitoring import synchronize_device, make_parameter_groups, calculate_block_gradients, calculate_block_updates
+from initial_transformer.monitoring import synchronize_device, calculate_block_gradients, calculate_block_updates
 from torch.nn.utils import clip_grad_norm_ 
+import torch.nn as nn 
 
 _OPTIMIZER_CLASSES = {
     "Adam": torch.optim.Adam,
@@ -71,10 +72,6 @@ def build_optimizer(
     return optimizer_cls(model.parameters(), **options)
 
 
-
- 
-
-
 def train_steps(
     model,
     train_loader,
@@ -87,15 +84,12 @@ def train_steps(
     max_val_batches=None,
     gradient_clipping = False, 
     max_norm = 1.0,
-    gradient_accumulation_steps: int = 1
+    gradient_accumulation_steps: int = 1,
+    parameter_groups: dict[str, list[nn.Parameter]] | None = None, 
 ) -> dict:
     # Detect the device on which the model resides
     device = next(model.parameters()).device
 
-    # Build parameters groups to track gradient
-
-    if eval_every is not None:
-        parameters_groups = make_parameter_groups(model)
 
     model.train()
 
@@ -127,9 +121,6 @@ def train_steps(
     train_block_start = time.perf_counter()
     
     for step in range(1, num_steps + 1):
-
-
-
         micro_batches = {
             "n_tokens": [],
             "batches": []
@@ -195,35 +186,64 @@ def train_steps(
         if eval_every is not None and (
             step % eval_every == 0 or step == num_steps
         ):
-            
+            if parameter_groups: 
             # Calculate block-wise gradient norms:
 
-            block_gradients = calculate_block_gradients(parameter_groups=parameters_groups)
+                block_gradients = calculate_block_gradients(parameter_groups=parameter_groups)
 
-            total_grad_norm = math.sqrt(sum(values["total_gradient"] ** 2 for values in block_gradients.values()))
+                total_grad_norm = math.sqrt(sum(values["total_gradient"] ** 2 for values in block_gradients.values()))
 
-            history["grad_norm"].append(total_grad_norm)
-            history["block-wise-gradients"].append(block_gradients)
-            history["grad_steps"].append(step)
+                history["grad_norm"].append(total_grad_norm)
+                history["block-wise-gradients"].append(block_gradients)
+                history["grad_steps"].append(step)
 
-        
-            parameter_groups_before = {
-                comp: [p.detach().clone() for p in params]
-                for comp, params in parameters_groups.items()
-            }
+            
+                parameter_groups_before = {
+                    comp: [p.detach().clone() for p in params]
+                    for comp, params in parameter_groups.items()
+                }
+            else: 
+                gradients = [
+                p.grad for p in model.parameters()
+                if p.grad is not None
+            ]
+
+                grad_norm = torch.nn.utils.get_total_norm(
+                    gradients,
+                    norm_type=2.0
+                ).item()
+
+                history["grad_norm"].append(grad_norm)
+                history["grad_steps"].append(step)
+
             
         if gradient_clipping:
             clip_grad_norm_(model.parameters(), max_norm=max_norm)
             if eval_every is not None and (
                         step % eval_every == 0 or step == num_steps
                     ):
-                block_gradients_post_clipping = calculate_block_gradients(parameter_groups=parameters_groups)
 
-                total_grad_norm_post_clipping = math.sqrt(sum(values["total_gradient"] ** 2 for values in block_gradients_post_clipping.values()))
+                if parameter_groups:
+                    block_gradients_post_clipping = calculate_block_gradients(parameter_groups=parameter_groups)
 
-                history["grad_norm-post-clipping"].append(total_grad_norm_post_clipping)
-                history["block-wise-gradients-post-clipping"].append(block_gradients_post_clipping)
-                
+                    total_grad_norm_post_clipping = math.sqrt(sum(values["total_gradient"] ** 2 for values in block_gradients_post_clipping.values()))
+
+                    history["grad_norm-post-clipping"].append(total_grad_norm_post_clipping)
+                    history["block-wise-gradients-post-clipping"].append(block_gradients_post_clipping)
+                    
+                else: 
+                    gradients = [
+                    p.grad for p in model.parameters()
+                    if p.grad is not None
+                ]
+
+                    grad_norm = torch.nn.utils.get_total_norm(
+                        gradients,
+                        norm_type=2.0
+                    ).item()
+
+                    history["grad_norm-post-clipping"].append(grad_norm)
+                    
 
             
 
@@ -232,14 +252,15 @@ def train_steps(
         if eval_every is not None and (
                     step % eval_every == 0 or step == num_steps
                 ):
-            block_updates = calculate_block_updates(
-                    parameter_groups_before,
-                    parameters_groups
-                    )
+            if parameter_groups:
+                block_updates = calculate_block_updates(
+                        parameter_groups_before,
+                        parameter_groups
+                        )
 
-            history["block-updates"].append(block_updates)
+                history["block-updates"].append(block_updates)
 
-            del parameter_groups_before
+                del parameter_groups_before
 
         
         # 4. Record training loss
@@ -326,8 +347,6 @@ def train_steps(
             # Start the next training block
             if step < num_steps:
                 train_block_start = time.perf_counter()
-
-
 
     return history
 

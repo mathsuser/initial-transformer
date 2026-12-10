@@ -21,7 +21,8 @@ from initial_transformer.monitoring import (
     accelerator_memory_snapshot,
     parameter_breakdown,
     estimate_transformer_flops,
-    estimated_flops_per_second)
+    estimated_flops_per_second,
+    make_parameter_groups)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -201,6 +202,8 @@ def main() -> None:
     model = DecoderOnlyTransformer(model_config).to(runtime_config.device)
     print(f"Model initialized with {model.parameter_count()} parameters.")
 
+    parameter_groups = make_parameter_groups(model)
+
     # 6. Initialize Adam AFTER device placement
 
     optimizer = build_optimizer(
@@ -258,7 +261,8 @@ def main() -> None:
         max_val_batches=None,
         gradient_clipping=training_config.gradient_clipping,
         max_norm=training_config.max_norm,
-        gradient_accumulation_steps= training_config.gradient_accumulation_steps
+        gradient_accumulation_steps= training_config.gradient_accumulation_steps,
+        parameter_groups= parameter_groups
     )
     history_path = run_dir / "history.json"
     with history_path.open("w", encoding="utf-8") as file : 
