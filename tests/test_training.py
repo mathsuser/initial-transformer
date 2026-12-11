@@ -319,7 +319,6 @@ def test_gradient_accumulation_unequal_micro_batch_sizes():
         [expected_loss], rel=1e-6, abs=1e-6
         )
         
-# Successive accumulation windows	Gradient resetting and successive parameter updates	Pending
 
 def test_gradient_accumulation_successive_accumulation_windows():
     torch.manual_seed(23)
@@ -411,7 +410,6 @@ def test_gradient_accumulation_successive_accumulation_windows():
             atol=1e-6,
         )
     
-# Epoch-boundary handling	Incomplete windows, iterator restart, \(K\) exceeding available batches	Pending
 def test_gradient_accumulation_epoch_handling():
     torch.manual_seed(23)
     model = ControlledModel_1(vocab_size=30)
@@ -435,7 +433,7 @@ def test_gradient_accumulation_epoch_handling():
                     )
     assert history["train_tokens_seen"] == [4, 8]
         
-def test_gradient_accumulation_successive_accumulation_windows():
+def test_gradient_accumulation_iterator_restart():
     torch.manual_seed(23)
 
     train_batches = [
@@ -787,5 +785,37 @@ def test_evaluate_no_batch_behavior():
     assert model.training is was_training
 
 
-def test_global_gradient_calculation():
-    return 0
+
+def test_gradient_clipping_limits_optimizer_update():
+    model = ControlledModel_1(vocab_size=5)
+    with torch.no_grad():
+        for param in model.parameters():
+            param.fill_(0.5)
+
+    initial_params = [param.detach().clone() for param in model.parameters()]
+    learning_rate = 0.1
+    max_norm = 0.1
+    optimizer = torch.optim.SGD(model.parameters(), lr=learning_rate)
+    train_batches = [
+        (torch.tensor([[0, 1]]), torch.tensor([[1, 2]])),
+    ]
+
+    history = train_steps(
+        model=model,
+        train_loader=train_batches,
+        optimizer=optimizer,
+        num_steps=1,
+        eval_every=1,
+        gradient_clipping=True,
+        max_norm=max_norm,
+    )
+
+    assert history["grad_norm"][0] > max_norm
+    assert history["grad_norm-post-clipping"] == pytest.approx([max_norm], rel=1e-5)
+
+    # Plain SGD applies the clipped gradient scaled by the learning rate.
+    updates = torch.cat([
+        (param.detach() - initial_param).flatten()
+        for param, initial_param in zip(model.parameters(), initial_params)
+    ])
+    assert updates.norm().item() == pytest.approx(learning_rate * max_norm, rel=1e-5)

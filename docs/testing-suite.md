@@ -24,6 +24,7 @@ The test suite described in this document concern the set of tests that have bee
     3. Token counting;
     4. tests to establish the consistency of the scheduling;
     5. tests evaluating the correctness of evaluate behavior namely device consistency, Parameter invariance during evaluation, evaluation behaviour and evaluation loss correctness;
+    6. Gradient clipping test to check that an oversized global gradient norm is reduced to the configured limit and that the SGD update norm equals the learning rate times the clipped gradient norm.
 
 - The test_monitoring tests the framework that measures model size, computational workload, execution time, memory consumption and training dynamics for the decoder-only Transformer. It includes:
     1. Timing correctness tests that check that training, validation and training-subset evaluation durations are non-negative, recorded at the correct steps, and kept separate;
@@ -32,7 +33,10 @@ The test suite described in this document concern the set of tests that have bee
     4. CPU memory snapshot test verifying that process RSS is converted from bytes to MiB and that invalid process arguments are rejected;
     5. Accelerator memory snapshot test verifying CPU, CUDA, and MPS memory reporting, CUDA peak-memory counter resets, and rejection of unsupported devices;
     6. FLOP and FLOP per s estimators tests and parameter breakdown tests to test the correctness of the operations; 
-    7. Gradient-accumulation tests verify default behavior and non-default cases: token-weighted unequal micro-batches, incomplete windows, iterator restart, and failure handling.
+    7. Gradient-accumulation tests verify default behavior and non-default cases: token-weighted unequal micro-batches, incomplete windows, iterator restart, and failure handling;
+    8. Parameter grouping test verifying that every model parameter belongs to the correct group and appears exactly once;
+    9. Model-agnostic monitoring regression test checking that training completes two steps without parameter groups, records global gradient norms before and after clipping at both steps, and leaves all three block-wise histories empty;
+    10. Block-wise gradient test using known gradients to verify the parameter count, total gradient norm and scaled gradient norm, and checking that parameters and groups without gradients are skipped.
 
 - The test_inference tests cover the inference behaviour implemented in this project. It includes
     1. Greedy decoding testing that verifies that generation selects the highest-probability token at each step;

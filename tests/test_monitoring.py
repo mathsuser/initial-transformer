@@ -11,6 +11,7 @@ import pytest
 import initial_transformer.monitoring as monitoring_module
 import initial_transformer.training as training_module
 from types import SimpleNamespace
+from test_training import ControlledModel_1
 # 1. setup a training case
 
 
@@ -370,3 +371,83 @@ def test_transformer_flops_estimation():
 
     # Verify every component against its analytical reference
     assert estimated_flops == expected_flops
+
+
+def test_make_parameter_groups():
+    model_cfg = ModelConfig(
+        vocab_size=2, d_model=2, n_heads=1, n_layers=2,
+        d_ff=2, max_seq_len=12, dropout=0.0, positional="learned",
+    )
+    model = DecoderOnlyTransformer(model_cfg)
+    breakdown = monitoring_module.make_parameter_groups(model)
+
+    expected_groups = {
+        "token_embeddings": [model.tokens],
+        "positional_encoding": [model.positions],
+        "self_attention": [block.self_attn for block in model.blocks],
+        "feed_forward": [block.ffn for block in model.blocks],
+        "layer_norm": [model.final_norm] + [
+            norm for block in model.blocks for norm in (block.ln1, block.ln2)
+        ],
+        "output_head": [model.lm_head],
+    }
+
+    # Check classification against the parameters owned by each component.
+    assert breakdown.keys() == expected_groups.keys()
+    for group, modules in expected_groups.items():
+        expected_ids = {id(param) for module in modules for param in module.parameters()}
+        assert {id(param) for param in breakdown[group]} == expected_ids, group
+
+    # Check that every model parameter appears exactly once.
+    grouped_ids = [id(param) for params in breakdown.values() for param in params]
+    assert set(grouped_ids) == {id(param) for param in model.parameters()}
+    assert len(grouped_ids) == len(set(grouped_ids))
+
+
+def test_model_agnostic_monitoring():
+    torch.manual_seed(10)
+
+    model = ControlledModel_1(vocab_size=5)
+    optimizer = torch.optim.SGD(model.parameters(), lr=1e-2)
+    train_batches = [
+        (torch.tensor([[0, 1]]), torch.tensor([[1, 2]])),
+    ]
+
+    history = train_steps(
+        model=model,
+        train_loader=train_batches,
+        optimizer=optimizer,
+        num_steps=2,
+        log_every=1,
+        eval_every=1,
+        parameter_groups=None,
+        gradient_clipping=True,
+    )
+
+    assert history["train_tokens_seen"] == [2, 4]
+    assert history["grad_steps"] == [1, 2]
+    assert len(history["grad_norm"]) == 2
+    assert len(history["grad_norm-post-clipping"]) == 2
+    assert all(math.isfinite(norm) and norm > 0 for norm in history["grad_norm"])
+    assert all(math.isfinite(norm) and norm > 0 for norm in history["grad_norm-post-clipping"])
+    assert history["block-wise-gradients"] == []
+    assert history["block-wise-gradients-post-clipping"] == []
+    assert history["block-updates"] == []
+
+
+def test_calculate_block_gradients():
+    weight = torch.nn.Parameter(torch.zeros(2))
+    bias = torch.nn.Parameter(torch.zeros(1))
+    unused = torch.nn.Parameter(torch.zeros(1))
+    weight.grad = torch.tensor([0.0, 3.0])
+    bias.grad = torch.tensor([4.0])
+
+    breakdown = monitoring_module.calculate_block_gradients({
+        "active": [weight, bias, unused],
+        "inactive": [unused],
+    })
+
+    assert breakdown.keys() == {"active"}
+    assert breakdown["active"]["n_params"] == 3
+    assert breakdown["active"]["total_gradient"] == pytest.approx(5.0)
+    assert breakdown["active"]["scaled_gradient"] == pytest.approx(5.0 / math.sqrt(3))
