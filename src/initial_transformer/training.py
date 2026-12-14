@@ -72,6 +72,25 @@ def build_optimizer(
     return optimizer_cls(model.parameters(), **options)
 
 
+def _validate_schedule_behavior(lr_schedule: dict[int, float] | None, num_steps: int) -> None:
+    if lr_schedule is None:
+        return
+    if not isinstance(lr_schedule, dict):
+        raise TypeError("lr_schedule must be a dictionary or None")
+
+    for step in lr_schedule:
+        if type(step) is not int:
+            raise TypeError("lr_schedule steps must be integers")
+    if len(lr_schedule) != num_steps or any(step < 1 or step > num_steps for step in lr_schedule):
+        raise ValueError(f"lr_schedule must cover every step from 1 to {num_steps}")
+
+    for step, lr in lr_schedule.items():
+        if type(lr) not in (int, float):
+            raise TypeError(f"lr_schedule learning rate at step {step} must be a number")
+        if not 0 <= lr < math.inf:
+            raise ValueError(f"lr_schedule learning rate at step {step} must be finite and non-negative")
+
+
 def train_steps(
     model,
     train_loader,
@@ -85,11 +104,14 @@ def train_steps(
     gradient_clipping = False, 
     max_norm = 1.0,
     gradient_accumulation_steps: int = 1,
-    parameter_groups: dict[str, list[nn.Parameter]] | None = None, 
+    parameter_groups: dict[str, list[nn.Parameter]] | None = None,
+    lr_schedule: dict[int, float]| None = None,
 ) -> dict:
     # Detect the device on which the model resides
     device = next(model.parameters()).device
 
+    # Validate schedule behavior:
+    _validate_schedule_behavior(lr_schedule, num_steps)
 
     model.train()
 
@@ -111,6 +133,7 @@ def train_steps(
         "block-updates": [],
         "block-wise-gradients-post-clipping": [],
         "grad_norm-post-clipping": [],
+        "lr_scheduler": [],
     }
 
     tokens_seen = 0
@@ -234,6 +257,11 @@ def train_steps(
                     history["block-wise-gradients-post-clipping"].append(block_gradients_post_clipping)
                     
                     
+        if lr_schedule is not None:
+            current_lr = lr_schedule[step]
+            for param_group in optimizer.param_groups:
+                param_group["lr"] = current_lr
+            history["lr_scheduler"].append(current_lr)  # Record the used lr  
 
             
 

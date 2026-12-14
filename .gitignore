@@ -27,3 +27,6 @@ inference/
 
 # scripts
 scripts/draft.py
+
+# docs
+docs/pending-tests.md

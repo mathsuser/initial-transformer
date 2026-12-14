@@ -140,3 +140,34 @@ def save_training_history(history, save_path: str | Path) -> None:
         fig.savefig(save_path)
     finally:
         plt.close(fig)
+
+
+def plot_scheduler_history(history):
+    learning_rates = history.get("lr_scheduler")
+    if not learning_rates:
+        return None
+
+    steps = range(1, len(learning_rates) + 1)
+    fig, axes = plt.subplots(3, 1, sharex=True, figsize=(10, 8), layout="constrained")
+    axes[0].plot(steps, learning_rates)
+    axes[0].set_ylabel("Learning rate")
+    axes[1].plot(steps, history["train_loss"])
+    axes[1].set_ylabel("Training loss")
+    axes[2].scatter(history["val_steps"], history["val_loss"])
+    axes[2].set_ylabel("Validation loss")
+    axes[2].set_xlabel("Optimiser step")
+
+    for ax in axes:
+        ax.grid(True)
+
+    return fig
+
+
+def save_scheduler_history(history, save_path: str | Path) -> None:
+    fig = plot_scheduler_history(history)
+    if fig is None:
+        return
+    try:
+        fig.savefig(save_path)
+    finally:
+        plt.close(fig)

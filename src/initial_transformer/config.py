@@ -101,7 +101,6 @@ class TrainingConfig: # this class defines the configuration parameters for the 
 
         if self.optimizer_name not in ALLOWED_OPTIMIZERS:
             raise ValueError(f"Unsupported optimizer: {self.optimizer_name}. Choose from {ALLOWED_OPTIMIZERS}")
-
         if self.num_steps <= 0:
             raise ValueError("num_steps must be positive")
         if self.seed < 0:
@@ -123,8 +122,178 @@ class TrainingConfig: # this class defines the configuration parameters for the 
         if self.gradient_accumulation_steps < 1:
             raise ValueError("gradient_accumulation_steps must be >= 1.")
         
+@dataclass
+class SchedulerConfig:
+    schedule: str = "constant"
+    schedule_kwargs: dict | None = None
+    warm_up: bool = False
+    warm_up_duration: int | None = None
+    initial_lr: float | None = None
+    peak_lr: float | None = None
+    def __post_init__(self):
+        if self.schedule not in AVAILABLE_DECAY_POLICIES:
+            raise ValueError(f"Unsupported schedule: {self.schedule}. Choose from {', '.join(AVAILABLE_DECAY_POLICIES)}")
+        if not isinstance(self.warm_up, bool):
+            raise TypeError("warm_up must be Boolean.")            
+        if self.warm_up and type(self.warm_up_duration) is not int:
+            raise TypeError("warm_up_duration must be an integer.")
+        if self.warm_up and type(self.initial_lr) not in (int, float):
+            raise TypeError("initial_lr must be a number.")
+        if self.warm_up and self.warm_up_duration <= 0:
+            raise ValueError("warm_up_duration must be strictly positive")
+        if self.warm_up  and  (self.initial_lr < 0 or not math.isfinite(self.initial_lr)):
+            raise ValueError("initial_lr must be non-negative and finite. ")
+            
+            
 
 
+def _validate_schedule_kwargs(schedule: str, peak_lr: float, schedule_kwargs: dict | None = None) -> None:
+    if schedule_kwargs is None:
+        schedule_kwargs = {}
+    if not isinstance(schedule_kwargs, dict):
+        raise TypeError("schedule_kwargs must be a dictionary or None")
+
+    if schedule == "exponential":
+        allowed = {"gamma"}
+    elif schedule == "polynomial": #also includes inverse square-root decay with b = 0.5 and a = 1. 
+        allowed = {"a", "b"}
+    elif schedule == "constant":
+        allowed = set()
+    elif schedule == "linear":
+        allowed = {"end_lr"}
+    elif schedule == "cosine":
+        allowed = {"end_lr"}  
+    else:        
+        raise ValueError(f"Unsupported schedule: {schedule}. Choose from {', '.join(AVAILABLE_DECAY_POLICIES)}")
+    unexpected = schedule_kwargs.keys() - allowed
+    if unexpected:
+        names = ", ".join(sorted(map(repr, unexpected)))
+        raise ValueError(f"Unsupported {schedule} options: {names}")
+
+    missing = allowed - schedule_kwargs.keys()
+    if missing:
+        names = ", ".join(sorted(missing))
+        raise ValueError(f"Missing {schedule} options: {names}")
+    
+    for name in  allowed & schedule_kwargs.keys():
+        value = schedule_kwargs[name]
+        if type(value) not in (int, float):
+            raise TypeError(f"{schedule} {name} must be a number")
+        if (name == "a" or name == "b") and not 0 < value < math.inf:
+            raise ValueError(f"{schedule} {name} must be finite and positive")
+        if name == "gamma" and not 0 < value < 1:
+            raise ValueError("gamma must be between 0 and 1. ")
+        if name == "end_lr" and (value < 0 or not math.isfinite(value)):
+            raise ValueError("end_lr must be non negative and finite. ")
+        if name == "end_lr" and value > peak_lr:
+            raise ValueError("end_lr must be less than or equal peak_lr.")
+
+
+def constant_schedule(peak_lr: float) -> float:
+    return peak_lr
+
+def exponential_schedule(peak_lr: float, gamma: float, k: int) -> float:
+    return peak_lr * (gamma) ** k   
+
+def polynomial_schedule(peak_lr: float, a: float, b: float, k: int) -> float : 
+    return peak_lr / (1 + k * a)**b
+
+def linear_schedule(peak_lr: float, end_lr: float, horizon: int, k: int) ->  float:
+    return (peak_lr - end_lr) * (1 - k / horizon) + end_lr
+
+def cosine_schedule(peak_lr: float, end_lr: float, horizon: int, k: int) -> float:
+    return (0.5 * (peak_lr - end_lr)) * (1 + math.cos(math.pi * k/horizon)) + end_lr
+        
+def linear_warmup(initial_lr: float , peak_lr: float, warm_up_duration: int, k: int) -> float:
+    return initial_lr + (peak_lr - initial_lr) * ( k /warm_up_duration)
+
+AVAILABLE_DECAY_POLICIES = {
+    "constant": constant_schedule,
+    "exponential": exponential_schedule,
+    "linear": linear_schedule,
+    "polynomial": polynomial_schedule,
+    "cosine": cosine_schedule,
+}
+
+
+class Scheduler:
+    def __init__(
+        self,
+        config: SchedulerConfig,
+        num_steps: int,
+        optimizer_lr: float,
+    ):
+        self.config = config
+        self.num_steps = num_steps
+        self.peak_lr = (
+            optimizer_lr if config.peak_lr is None else config.peak_lr
+        )
+        if type(self.num_steps) is not int: 
+            raise TypeError("num_steps must be integer.")
+        if self.num_steps <= 0:
+            raise ValueError("num_steps must be positive.")
+        if type(self.peak_lr) not in (int, float):
+            raise TypeError("peak_lr must be a number.")
+        if self.peak_lr <= 0 or not math.isfinite(self.peak_lr):
+            raise ValueError("peak_lr must be positive and finite.")
+        if self.config.warm_up and (self.peak_lr <= self.config.initial_lr):
+            raise ValueError("initial_lr must be strictly less than peak_lr.")
+        if self.config.warm_up and self.config.warm_up_duration >= self.num_steps:
+            raise ValueError("warm_up_duration must be strictly less than num_steps.")
+        _validate_schedule_kwargs(
+            schedule=self.config.schedule,
+            peak_lr=self.peak_lr,
+            schedule_kwargs=self.config.schedule_kwargs,
+        )
+
+    def get_lr(self, step: int) -> float:
+        if type(step) is not int:
+            raise TypeError("step must be an integer.")
+        if step < 1 or step > self.num_steps:
+            raise ValueError(f"step must be in [1, {self.num_steps}]")
+        warm_up_steps = self.config.warm_up_duration if self.config.warm_up else 0
+        if step <= warm_up_steps:
+            return linear_warmup(
+                initial_lr=self.config.initial_lr,
+                peak_lr=self.peak_lr,
+                warm_up_duration=self.config.warm_up_duration,
+                k=step - 1,
+            )
+
+        decay_step = step - warm_up_steps - 1
+        schedule_fn = AVAILABLE_DECAY_POLICIES[self.config.schedule]
+        if self.config.schedule == "constant":
+            return schedule_fn(peak_lr=self.peak_lr)
+        elif self.config.schedule == "exponential":
+            return schedule_fn(
+                peak_lr=self.peak_lr,
+                gamma=self.config.schedule_kwargs["gamma"],
+                k=decay_step,
+            )
+        elif self.config.schedule == "polynomial":
+            return schedule_fn(
+                peak_lr=self.peak_lr,
+                a=self.config.schedule_kwargs["a"],
+                b=self.config.schedule_kwargs["b"],
+                k=decay_step,
+            )
+        elif self.config.schedule == "linear":
+            return schedule_fn(
+                peak_lr=self.peak_lr,
+                end_lr=self.config.schedule_kwargs["end_lr"],
+                horizon=max(1, self.num_steps - warm_up_steps - 1),
+                k=decay_step,
+            )
+        elif self.config.schedule == "cosine":
+            return schedule_fn(
+                peak_lr=self.peak_lr,
+                end_lr=self.config.schedule_kwargs["end_lr"],
+                horizon=max(1, self.num_steps - warm_up_steps - 1),
+                k=decay_step,
+            )
+
+    def get_schedule(self) -> dict[int, float]:
+        return {step: self.get_lr(step) for step in range(1, self.num_steps + 1)}
 
 
 @dataclass

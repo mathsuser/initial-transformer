@@ -9,12 +9,12 @@ import os
 import torch
 from torch.utils.data import DataLoader
 import warnings
-from initial_transformer.config import ( ModelConfig, DataConfig, TrainingConfig, RuntimeConfig,)
+from initial_transformer.config import ( ModelConfig, DataConfig, TrainingConfig, RuntimeConfig, SchedulerConfig, Scheduler)
 from initial_transformer.tokenizer import tokenizer
 from initial_transformer.data import NextTokenDataset, build_random_subset
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import build_optimizer, train_steps
-from initial_transformer.visualize import save_training_history
+from initial_transformer.visualize import save_scheduler_history, save_training_history
 from initial_transformer.monitoring import (
     cpu_memory_snapshot,
     reset_accelerator_peak_memory,
@@ -60,6 +60,7 @@ def _save_config(
     runtime_config: RuntimeConfig,
     optimizer: torch.optim.Optimizer,
     dataset_metadata: dict,
+    scheduler: Scheduler | None = None,
 ) -> Path:
     config = {
         "model": asdict(model_config),
@@ -72,6 +73,11 @@ def _save_config(
         },
         "dataset": dataset_metadata,
     }
+    if scheduler is not None:
+        config["scheduler"] = {
+            **asdict(scheduler.config),
+            "resolved_peak_lr": scheduler.peak_lr,
+        }
 
     config_path = run_dir / "config.json"
     with config_path.open("w", encoding="utf-8") as file:
@@ -145,7 +151,7 @@ def main() -> None:
     test_dataset = NextTokenDataset(test_ids, context_length=data_config.context_length, stride=data_config.val_stride)
     
     
-    # 3. Configure model, training, and runtime parameters:
+    # 3. Configure model, training, scheduler (for optimisation), and runtime parameters:
     training_config = TrainingConfig(
         optimizer_name= "Adam",
         optimizer_kwargs=  {
@@ -172,7 +178,16 @@ def main() -> None:
         dropout=0.1,
     )
 
-        ## Check the cross-configuration constraint
+    schedule_config: SchedulerConfig | None = SchedulerConfig(
+        schedule="cosine",
+        warm_up=True,
+        warm_up_duration= 100,
+        peak_lr=0.001,
+        initial_lr= 0.0001,
+        schedule_kwargs= {"end_lr": 0.0005}
+    )
+
+    ## Check the cross-configuration constraint
     if data_config.context_length > model_config.max_seq_len:
         raise ValueError(
             "context_length cannot exceed max_seq_len"
@@ -211,6 +226,15 @@ def main() -> None:
         training_config.optimizer_name,
         training_config.optimizer_kwargs,
     )
+    scheduler = None
+    lr_schedule = None
+    if schedule_config is not None:
+        scheduler = Scheduler(
+            config=schedule_config,
+            optimizer_lr=optimizer.defaults["lr"],
+            num_steps=training_config.num_steps,
+        )
+        lr_schedule = scheduler.get_schedule()
     
     _save_config(
         run_dir=run_dir,
@@ -220,6 +244,7 @@ def main() -> None:
         runtime_config=runtime_config,
         optimizer=optimizer,
         dataset_metadata=dataset_metadata,
+        scheduler=scheduler,
     )
 
 
@@ -262,7 +287,8 @@ def main() -> None:
         gradient_clipping=training_config.gradient_clipping,
         max_norm=training_config.max_norm,
         gradient_accumulation_steps= training_config.gradient_accumulation_steps,
-        parameter_groups= parameter_groups
+        parameter_groups=parameter_groups,
+        lr_schedule=lr_schedule,
     )
     history_path = run_dir / "history.json"
     with history_path.open("w", encoding="utf-8") as file : 
@@ -449,6 +475,10 @@ def main() -> None:
     figure_path  = run_dir / "training_metrics_plots.png"
     save_training_history(history, figure_path)
     print(f"Figure saved to: {figure_path}")
+    if lr_schedule is not None:
+        scheduler_figure_path = run_dir / "scheduler_loss_plots.png"
+        save_scheduler_history(history, scheduler_figure_path)
+        print(f"Scheduler figure saved to: {scheduler_figure_path}")
 
 
 # ==========================================
