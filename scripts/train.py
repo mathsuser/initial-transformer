@@ -15,6 +15,7 @@ from initial_transformer.data import NextTokenDataset, build_random_subset
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import build_optimizer, train_steps
 from initial_transformer.visualize import save_scheduler_history, save_training_history
+from initial_transformer.checkpointing import CheckpointingManager
 from initial_transformer.monitoring import (
     cpu_memory_snapshot,
     reset_accelerator_peak_memory,
@@ -23,7 +24,6 @@ from initial_transformer.monitoring import (
     estimate_transformer_flops,
     estimated_flops_per_second,
     make_parameter_groups)
-
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data" / "tiny-shakespeare"
@@ -157,13 +157,13 @@ def main() -> None:
         optimizer_kwargs=  {
       "lr": 0.001,
         },
-        num_steps=1000,  # Provisional value pending calibration.
+        num_steps=5000,  # Provisional value pending calibration.
         seed=42,
         train_eval_seed=42,
         train_eval_subset_size= 256,
         sampling_seed= 103,
         gradient_clipping= True,
-        max_norm=0.3,
+        max_norm=0.4,
         gradient_accumulation_steps=8
 
     )
@@ -181,7 +181,7 @@ def main() -> None:
     schedule_config: SchedulerConfig | None = SchedulerConfig(
         schedule="cosine",
         warm_up=True,
-        warm_up_duration= 100,
+        warm_up_duration= 300,
         peak_lr=0.001,
         initial_lr= 0.0001,
         schedule_kwargs= {"end_lr": 0.0005}
@@ -247,6 +247,10 @@ def main() -> None:
         scheduler=scheduler,
     )
 
+    # Instantiate the ModelCheckpoint manager
+    checkpoint_manager = CheckpointingManager(model = model,
+                                           optimizer = optimizer,
+                                           checkpoint_dir = run_dir)
 
     # 7. Configure training and performance monitoring
 
@@ -289,6 +293,7 @@ def main() -> None:
         gradient_accumulation_steps= training_config.gradient_accumulation_steps,
         parameter_groups=parameter_groups,
         lr_schedule=lr_schedule,
+        checkpoint_manager=checkpoint_manager
     )
     history_path = run_dir / "history.json"
     with history_path.open("w", encoding="utf-8") as file : 
@@ -333,7 +338,8 @@ def main() -> None:
     train_seconds = sum(history["train_block_seconds"])
     val_seconds = sum(history["val_eval_seconds"])
     eval_train_seconds = sum(history["eval_train_seconds"])
-    measured_seconds = train_seconds + val_seconds + eval_train_seconds
+    checkpoint_seconds = sum(history["checkpoint_seconds"])
+    measured_seconds = train_seconds + val_seconds + eval_train_seconds + checkpoint_seconds
 
     grad_norm_by_step = dict(zip(history["grad_steps"], history["grad_norm"]))
 

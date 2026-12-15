@@ -106,6 +106,7 @@ def train_steps(
     gradient_accumulation_steps: int = 1,
     parameter_groups: dict[str, list[nn.Parameter]] | None = None,
     lr_schedule: dict[int, float]| None = None,
+    checkpoint_manager = None
 ) -> dict:
     # Detect the device on which the model resides
     device = next(model.parameters()).device
@@ -134,6 +135,7 @@ def train_steps(
         "block-wise-gradients-post-clipping": [],
         "grad_norm-post-clipping": [],
         "lr_scheduler": [],
+        "checkpoint_seconds": [],
     }
 
     tokens_seen = 0
@@ -340,6 +342,21 @@ def train_steps(
             history["val_steps"].append(step)
             history["val_tokens_seen"].append(tokens_seen)
 
+            
+            # Checkpointing step: 
+            
+            if checkpoint_manager is not None:
+                checkpoint_start = time.perf_counter()
+
+                checkpoint_manager.save_checkpoint(
+                    step=step,
+                    val_loss=val_loss,
+                )
+
+                checkpoint_elapsed = time.perf_counter() - checkpoint_start
+                history["checkpoint_seconds"].append(checkpoint_elapsed)
+            
+            
             # Fixed training-subset evaluation timing
             if subset_train_loader is not None:
 
