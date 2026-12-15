@@ -24,7 +24,13 @@ The test suite described in this document concern the set of tests that have bee
     3. Token counting;
     4. tests to establish the consistency of the scheduling;
     5. tests evaluating the correctness of evaluate behavior namely device consistency, Parameter invariance during evaluation, evaluation behaviour and evaluation loss correctness;
-    6. Gradient clipping test to check that an oversized global gradient norm is reduced to the configured limit and that the SGD update norm equals the learning rate times the clipped gradient norm.
+    6. Gradient clipping test to check that an oversized global gradient norm is reduced to the configured limit and that the SGD update norm equals the learning rate times the clipped gradient norm;
+    7. Learning-rate scheduling test to check that the recorded rates, training losses and final parameters match an independent SGD run using one batch per optimiser step.
+
+- The test_lr_schedule tests cover the correctness of learning-rate schedules. They include:
+    1. Decay policy tests to check that constant, exponential, linear, polynomial and cosine schedules produce the expected rates at each step without warm-up;
+    2. Warm-up test to check the transition from linear warm-up to constant and linear decay;
+    3. Validation tests to check that invalid scheduler configurations, out-of-range steps and invalid external schedules are rejected.
 
 - The test_monitoring tests the framework that measures model size, computational workload, execution time, memory consumption and training dynamics for the decoder-only Transformer. It includes:
     1. Timing correctness tests that check that training, validation and training-subset evaluation durations are non-negative, recorded at the correct steps, and kept separate;

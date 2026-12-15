@@ -2,7 +2,7 @@
 # python -m pytest tests/test_training.py -v
 
 from initial_transformer.model import *
-from initial_transformer.config import ModelConfig, TrainingConfig
+from initial_transformer.config import ModelConfig, TrainingConfig, SchedulerConfig, Scheduler
 from initial_transformer.data import *
 from initial_transformer.training import *
 import torch
@@ -717,8 +717,7 @@ def test_gradient_accumulation_default_behavior():
                 atol=1e-6,
             )    
 
-        
-
+    
 
 
 def test_infinite_loss_behavior_naive():
@@ -819,3 +818,50 @@ def test_gradient_clipping_limits_optimizer_update():
         for param, initial_param in zip(model.parameters(), initial_params)
     ])
     assert updates.norm().item() == pytest.approx(learning_rate * max_norm, rel=1e-5)
+
+
+def test_training_with_scheduler():
+    torch.manual_seed(23)
+    train_batches = [
+        (torch.tensor([[0, 1]]), torch.tensor([[1, 2]])),
+        (torch.tensor([[1, 2]]), torch.tensor([[2, 3]])),
+        (torch.tensor([[2, 3]]), torch.tensor([[3, 4]])),
+    ]
+    num_steps = len(train_batches)
+    model_ref = ControlledModel_1()
+    model_train = copy.deepcopy(model_ref)
+    scheduler_cfg = SchedulerConfig(
+        schedule="exponential",
+        schedule_kwargs={"gamma": 0.5},
+        warm_up=True,
+        warm_up_duration=2,
+        initial_lr=1,
+        peak_lr=2,
+    )
+    scheduler = Scheduler(config=scheduler_cfg, num_steps=num_steps, optimizer_lr=1)
+    optimizer_ref = torch.optim.SGD(model_ref.parameters(), lr=1)
+    optimizer_train = torch.optim.SGD(model_train.parameters(), lr=1)
+
+    expected_schedule = {1: 1.0, 2: 1.5, 3: 2.0}
+    ref_losses = []
+    for step, (x_ref, _) in enumerate(train_batches, start=1):
+        optimizer_ref.param_groups[0]["lr"] = expected_schedule[step]
+        model_ref.zero_grad(set_to_none=True)
+        _, loss = model_ref(x_ref)
+        ref_losses.append(loss.detach().item())
+        loss.backward()
+        optimizer_ref.step()
+
+    history = train_steps(
+        model=model_train,
+        train_loader=train_batches,
+        optimizer=optimizer_train,
+        num_steps=num_steps,
+        lr_schedule=scheduler.get_schedule(),
+        gradient_accumulation_steps=1,
+    )
+
+    assert history["lr_scheduler"] == list(expected_schedule.values())
+    assert history["train_loss"] == pytest.approx(ref_losses)
+    for param_train, param_ref in zip(model_train.parameters(), model_ref.parameters()):
+        torch.testing.assert_close(param_train, param_ref)

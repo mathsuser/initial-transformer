@@ -75,8 +75,11 @@ def test_max_norm():
     assert training_config.max_norm == 0.3
     with pytest.raises(ValueError):
         TrainingConfig(max_norm=0)
+    with pytest.raises(ValueError):    
         TrainingConfig(max_norm=float("inf"))
+    with pytest.raises(ValueError):    
         TrainingConfig(max_norm=-1)
+    with pytest.raises(ValueError):    
         TrainingConfig(max_norm=float("nan"))
 
 
@@ -84,9 +87,6 @@ def test_grad_clipping_default():
     training_config = TrainingConfig()
     assert training_config.gradient_clipping == False
 
-def test_grad_clipping_default():
-    training_config = TrainingConfig()
-    assert training_config.gradient_clipping == False
 
 def test_sampling_seed():
     training_config = TrainingConfig(sampling_seed=23)
