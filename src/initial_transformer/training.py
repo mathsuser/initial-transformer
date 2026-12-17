@@ -96,6 +96,8 @@ def train_steps(
     train_loader,
     optimizer,
     num_steps,
+    history,
+    start_step: int = 1,
     val_loader=None,
     subset_train_loader = None,
     log_every=10,
@@ -106,7 +108,8 @@ def train_steps(
     gradient_accumulation_steps: int = 1,
     parameter_groups: dict[str, list[nn.Parameter]] | None = None,
     lr_schedule: dict[int, float]| None = None,
-    checkpoint_manager = None
+    bestmodel_checkpoint_manager = None,
+    resumable_checkpoint_manager = None
 ) -> dict:
     # Detect the device on which the model resides
     device = next(model.parameters()).device
@@ -116,36 +119,18 @@ def train_steps(
 
     model.train()
 
-    history = {
-        "train_loss": [],
-        "eval_train_loss": [],
-        "train_tokens_seen": [],
-        "val_loss": [],
-        "val_perplexity": [], # Perplexity is defined to be exponential of loss on validation set
-        "val_steps": [],
-        "val_tokens_seen": [],
-        "grad_norm": [],
-        "grad_steps": [], # Separate grad_steps becomes useful only when we want to measure gradients at a different frequency or independently of validation.
-        "train_block_end_steps": [],
-        "train_block_seconds": [],
-        "val_eval_seconds": [],
-        "eval_train_seconds": [],
-        "block-wise-gradients": [],
-        "block-updates": [],
-        "block-wise-gradients-post-clipping": [],
-        "grad_norm-post-clipping": [],
-        "lr_scheduler": [],
-        "checkpoint_seconds": [],
-    }
 
-    tokens_seen = 0
+    if history["train_tokens_seen"] == []:
+        tokens_seen = 0
+    else:
+        tokens_seen = history["train_tokens_seen"][-1]
     iterator = iter(train_loader)
 
     # To measure training, validation and training-subset evaluation independently on MPS, each category needs its own timing boundaries.
     synchronize_device(device)
     train_block_start = time.perf_counter()
     
-    for step in range(1, num_steps + 1):
+    for step in range(start_step, num_steps + 1):
         micro_batches = {
             "n_tokens": [],
             "batches": []
@@ -308,9 +293,14 @@ def train_steps(
             and eval_every is not None
             and (step % eval_every == 0 or step == num_steps)
         )
+        should_save_checkpoint = (
+            resumable_checkpoint_manager is not None
+            and step % resumable_checkpoint_manager.save_every == 0
+        )
+        checkpoint_elapsed = 0.0
 
-        # End the training block before evaluation
-        if should_evaluate or step == num_steps:
+        # End the training block before evaluation or checkpointing
+        if should_evaluate or should_save_checkpoint or step == num_steps:
 
             synchronize_device(device)
 
@@ -345,16 +335,15 @@ def train_steps(
             
             # Checkpointing step: 
             
-            if checkpoint_manager is not None:
+            if bestmodel_checkpoint_manager is not None:
                 checkpoint_start = time.perf_counter()
 
-                checkpoint_manager.save_checkpoint(
+                bestmodel_checkpoint_manager.save_checkpoint(
                     step=step,
                     val_loss=val_loss,
                 )
 
-                checkpoint_elapsed = time.perf_counter() - checkpoint_start
-                history["checkpoint_seconds"].append(checkpoint_elapsed)
+                checkpoint_elapsed += time.perf_counter() - checkpoint_start
             
             
             # Fixed training-subset evaluation timing
@@ -379,10 +368,23 @@ def train_steps(
                 f"val_loss={val_loss:.4f}"
             )
 
-            # Start the next training block
-            if step < num_steps:
-                train_block_start = time.perf_counter()
+            
+        # Record one checkpoint duration per step, including both checkpoint managers.
+        if (should_evaluate and bestmodel_checkpoint_manager is not None) or should_save_checkpoint:
+            history["checkpoint_seconds"].append(checkpoint_elapsed)
 
+        # Save training state:
+        if should_save_checkpoint:
+            checkpoint_start = time.perf_counter()
+            resumable_checkpoint_manager.save_checkpoint(
+                step=step
+            )
+            synchronize_device(device)
+            history["checkpoint_seconds"][-1] += time.perf_counter() - checkpoint_start
+
+        # Start the next training block
+        if (should_evaluate or should_save_checkpoint) and step < num_steps:
+            train_block_start = time.perf_counter()
     return history
 
 

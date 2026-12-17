@@ -8,6 +8,7 @@ import psutil
 import os
 import torch
 from torch.utils.data import DataLoader
+from torchdata.stateful_dataloader import StatefulDataLoader
 import warnings
 from initial_transformer.config import ( ModelConfig, DataConfig, TrainingConfig, RuntimeConfig, SchedulerConfig, Scheduler)
 from initial_transformer.tokenizer import tokenizer
@@ -15,7 +16,7 @@ from initial_transformer.data import NextTokenDataset, build_random_subset
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import build_optimizer, train_steps
 from initial_transformer.visualize import save_scheduler_history, save_training_history
-from initial_transformer.checkpointing import CheckpointingManager
+from initial_transformer.checkpointing import BestModelCheckpointingManager, ResumableCheckpointManager
 from initial_transformer.monitoring import (
     cpu_memory_snapshot,
     reset_accelerator_peak_memory,
@@ -41,6 +42,23 @@ def _create_run_dir(base_dir: str = "runs") -> Path:
     run_dir = base_path / run_id
     run_dir.mkdir(parents=True, exist_ok=False)
     return run_dir
+
+def _validate_run_dir(run_dir: str | Path ) ->  Path:
+    run_dir = Path(run_dir)
+    if not run_dir.is_dir(): 
+        raise FileNotFoundError(f"{run_dir} is not found.")
+    
+    available_checkpoints = list(run_dir.glob("resumable_checkpoint_step_*.pt"))
+    if not available_checkpoints:
+        raise FileNotFoundError("No resumable checkpoint found.")
+    checkpoints = sorted(
+                    available_checkpoints,
+                    key=lambda path: int(path.stem.rsplit("_", 1)[-1]),
+                    reverse=True,
+                )
+    return checkpoints[0]
+
+
 
 
 def _load_dataset(path_to_file: str | Path):
@@ -111,9 +129,23 @@ def main() -> None:
 
     # Create a run repo to save the run artifacts
 
-    run_dir = _create_run_dir()
+    
+    # 1. Resolve the training mode: Fresh training or Resuming training
 
-    # 1. Load the Training, Validation and Test data: 
+    runtime_config = RuntimeConfig(device="auto", 
+                                       is_fresh=True,
+                                       checkpoint_dir=None)
+
+    if runtime_config.is_fresh == True:
+        run_dir = _create_run_dir()
+
+    else: 
+        run_dir = Path(runtime_config.checkpoint_dir)
+        checkpoint_file = _validate_run_dir(runtime_config.checkpoint_dir)
+
+
+
+    # 2. Load the Training, Validation and Test data: 
 
     splits = {
     "Training": _load_dataset(DEFAULT_DATA_DIR/ "Training.pt"),
@@ -136,56 +168,80 @@ def main() -> None:
             dataset_metadata = json.load(file)
 
 
-    # 2. Build the pairs (input_ids, target_ids) for training and validation
+    # 3. Resolve the configurations for fresh and resumed training
 
-    data_config = DataConfig(
-    train_fraction= dataset_metadata["train_fraction"],    
-    context_length=128,
-    train_stride=128,
-    val_stride=128,
-    micro_batch_size=4,
-)
+    if runtime_config.is_fresh:
+        # Data configuration
 
-    train_dataset = NextTokenDataset(train_ids, context_length=data_config.context_length, stride=data_config.train_stride)
-    validation_dataset = NextTokenDataset(validation_ids, context_length=data_config.context_length, stride=data_config.val_stride)
-    test_dataset = NextTokenDataset(test_ids, context_length=data_config.context_length, stride=data_config.val_stride)
-    
-    
-    # 3. Configure model, training, scheduler (for optimisation), and runtime parameters:
-    training_config = TrainingConfig(
-        optimizer_name= "Adam",
-        optimizer_kwargs=  {
-      "lr": 0.001,
-        },
-        num_steps=5000,  # Provisional value pending calibration.
-        seed=42,
-        train_eval_seed=42,
-        train_eval_subset_size= 256,
-        sampling_seed= 103,
-        gradient_clipping= True,
-        max_norm=0.4,
-        gradient_accumulation_steps=8
+        data_config = DataConfig(
+            train_fraction=dataset_metadata["train_fraction"],
+            context_length=128,
+            train_stride=128,
+            val_stride=128,
+            micro_batch_size=4,
+        )
 
-    )
 
-    model_config = ModelConfig(
-        vocab_size=len(tokenizer),
-        d_model=128,
-        n_heads=4,
-        n_layers=2,
-        d_ff=512,
-        max_seq_len=128,
-        dropout=0.1,
-    )
 
-    schedule_config: SchedulerConfig | None = SchedulerConfig(
-        schedule="cosine",
-        warm_up=True,
-        warm_up_duration= 300,
-        peak_lr=0.001,
-        initial_lr= 0.0001,
-        schedule_kwargs= {"end_lr": 0.0005}
-    )
+        # Model configuration
+
+        model_config = ModelConfig(
+            vocab_size=len(tokenizer),
+            d_model=128,
+            n_heads=4,
+            n_layers=2,
+            d_ff=512,
+            max_seq_len=128,
+            dropout=0.1,
+        )
+
+
+
+        # Training configuration including scheduler
+
+        training_config = TrainingConfig(
+            optimizer_name= "Adam",
+            optimizer_kwargs=  {
+                "lr": 0.001,
+            },
+            num_steps=1000,  # Provisional value pending calibration.
+            seed=42,
+            train_eval_seed=42,
+            train_eval_subset_size= 256,
+            sampling_seed= 103,
+            gradient_clipping= True,
+            max_norm=0.4,
+            gradient_accumulation_steps=8,
+            save_every=100,
+            keep_last_k=3,
+            start_step=1 # To override in resume mode. 
+
+        )
+
+
+        schedule_config = SchedulerConfig(
+            schedule="cosine",
+            warm_up=True,
+            warm_up_duration= 300,
+            peak_lr=0.001,
+            initial_lr= 0.0001,
+            schedule_kwargs= {"end_lr": 0.0005}
+        )
+
+    else:
+        with (run_dir / "config.json").open(encoding="utf-8") as file:
+            saved_config = json.load(file)
+
+        data_config = DataConfig(**saved_config["data"])
+        model_config = ModelConfig(**saved_config["model"])
+        training_config = TrainingConfig(**saved_config["training"])
+        schedule_config = None
+        if "scheduler" in saved_config:
+            scheduler_options = saved_config["scheduler"].copy()
+            resolved_peak_lr = scheduler_options.pop("resolved_peak_lr", None)
+            if resolved_peak_lr is not None:
+                scheduler_options["peak_lr"] = resolved_peak_lr
+            schedule_config = SchedulerConfig(**scheduler_options)
 
     ## Check the cross-configuration constraint
     if data_config.context_length > model_config.max_seq_len:
@@ -193,23 +249,31 @@ def main() -> None:
             "context_length cannot exceed max_seq_len"
         )
 
-    
-    runtime_config = RuntimeConfig(device="auto")
+    # 4. Build the datasets using the resolved configurations
+
+    train_dataset = NextTokenDataset(train_ids, context_length=data_config.context_length, stride=data_config.train_stride)
+    validation_dataset = NextTokenDataset(validation_ids, context_length=data_config.context_length, stride=data_config.val_stride)
+    test_dataset = NextTokenDataset(test_ids, context_length=data_config.context_length, stride=data_config.val_stride)
+
+
+    # 6. Training Instantiation: Need to distinguish two modes: Fresh and Resume
+
+    # a. Build the DataLoaders: 
 
     subset_train = build_random_subset(
-         subset_size=training_config.train_eval_subset_size,
-         seed = training_config.train_eval_seed,
-         train_dataset=train_dataset)
+        subset_size=training_config.train_eval_subset_size,
+        seed = training_config.train_eval_seed,
+        train_dataset=train_dataset)
 
 
-    # 4. Create DataLoaders for training, validation, test, and training-subset datasets
     g_shuffle = torch.Generator().manual_seed(training_config.sampling_seed)
-    train_loader = DataLoader(train_dataset, batch_size=data_config.micro_batch_size, shuffle=True, generator=g_shuffle)
+    train_loader = StatefulDataLoader(train_dataset, batch_size=data_config.micro_batch_size, shuffle=True, generator=g_shuffle)
     validation_loader = DataLoader(validation_dataset, batch_size=data_config.micro_batch_size, shuffle=False)
     test_loader = DataLoader(test_dataset, batch_size=data_config.micro_batch_size, shuffle=False)
     subset_train_loader = DataLoader( subset_train, batch_size=data_config.micro_batch_size, shuffle=False)
 
-    # 5. Instantiate the model, setup device and move model to device
+
+    # b. Instantiate the model, setup device and move model to device
 
 
     torch.manual_seed(training_config.seed)
@@ -217,9 +281,11 @@ def main() -> None:
     model = DecoderOnlyTransformer(model_config).to(runtime_config.device)
     print(f"Model initialized with {model.parameter_count()} parameters.")
 
-    parameter_groups = make_parameter_groups(model)
+    parameter_groups = make_parameter_groups(model)  
 
-    # 6. Initialize Adam AFTER device placement
+
+
+    # c. Initialize Adam AFTER device placement
 
     optimizer = build_optimizer(
         model,
@@ -235,46 +301,106 @@ def main() -> None:
             num_steps=training_config.num_steps,
         )
         lr_schedule = scheduler.get_schedule()
+
+
+    # d. Initialise the training output container:
+
+    history = {
+        "train_loss": [],
+        "eval_train_loss": [],
+        "train_tokens_seen": [],
+        "val_loss": [],
+        "val_perplexity": [], # Perplexity is defined to be exponential of loss on validation set
+        "val_steps": [],
+        "val_tokens_seen": [],
+        "grad_norm": [],
+        "grad_steps": [], # Separate grad_steps becomes useful only when we want to measure gradients at a different frequency or independently of validation.
+        "train_block_end_steps": [],
+        "train_block_seconds": [],
+        "val_eval_seconds": [],
+        "eval_train_seconds": [],
+        "block-wise-gradients": [],
+        "block-updates": [],
+        "block-wise-gradients-post-clipping": [],
+        "grad_norm-post-clipping": [],
+        "lr_scheduler": [],
+        "checkpoint_seconds": [],
+    }
+
+
+
+    # e. Instantiate the ModelCheckpoint managers: best-model checkpointer and resumable checkpointer
     
-    _save_config(
-        run_dir=run_dir,
-        model_config=model_config,
-        data_config=data_config,
-        training_config=training_config,
-        runtime_config=runtime_config,
-        optimizer=optimizer,
-        dataset_metadata=dataset_metadata,
-        scheduler=scheduler,
-    )
+    bestmodel_checkpoint_manager = BestModelCheckpointingManager(model = model,
+                                       optimizer = optimizer,
+                                       checkpoint_dir = run_dir)
+    resumable_checkpoint_manager = ResumableCheckpointManager(model=model,
+                                                         optimizer=optimizer,
+                                                         data_loader=train_loader,
+                                                         sampling_generator=g_shuffle,
+                                                         history = history,
+                                                         lr_schedule=lr_schedule,
+                                                         device = runtime_config.device,
+                                                         checkpoint_dir=run_dir,
+                                                         save_every=training_config.save_every,
+                                                         keep_last_k=training_config.keep_last_k, 
+                                                         bestmodel_checkpoint_manager=bestmodel_checkpoint_manager
+                                                        
+                                                         )
 
-    # Instantiate the ModelCheckpoint manager
-    checkpoint_manager = CheckpointingManager(model = model,
-                                           optimizer = optimizer,
-                                           checkpoint_dir = run_dir)
+    
+    
 
-    # 7. Configure training and performance monitoring
-
-
-
-    # Read the actual device from the model
+    # g. Read the actual device from the model
     device = next(model.parameters()).device
 
-    num_steps = training_config.num_steps
-    log_every = training_config.log_every
-    eval_every = training_config.eval_every
 
-    # Record initial CPU memory
+
+    
+    # 7. Load the checkpoint if resume mode:
+
+    if runtime_config.is_fresh:
+        # Save the configuration
+        start_step = 1
+
+        # f. Save the config
+            
+        _save_config(
+                run_dir=run_dir,
+                model_config=model_config,
+                data_config=data_config,
+                training_config=training_config,
+                runtime_config=runtime_config,
+                optimizer=optimizer,
+                dataset_metadata=dataset_metadata,
+                scheduler=scheduler,
+            )
+        
+    else:
+        start_step = resumable_checkpoint_manager.load_checkpoint(
+            checkpoint_file
+        )
+    
+    
+    # 8.a Record initial CPU memory (Pre training)
     process = psutil.Process(os.getpid())
     rss_before_mib = cpu_memory_snapshot(process)
 
 
-    # Reset CUDA peak memory statistics
+    # 8.b Reset CUDA peak memory statistics
     # resets the CUDA peak-memory counters before training so that the subsequent measurements refer to the training run.
     # MPS reports current memory allocations rather than historical peaks, so there are no peak counters to reset.
 
     reset_accelerator_peak_memory(device)
-
+    
+    
     # 8. Train the model WITH tracking
+
+    # Resolve resumable checkpointing;
+
+
+
+
 
     # 9.a Training
 
@@ -282,18 +408,22 @@ def main() -> None:
         model=model,
         train_loader=train_loader,
         optimizer=optimizer,
-        num_steps=num_steps,
+        num_steps=training_config.num_steps,
+        history=history,
+        start_step=start_step,
         val_loader=validation_loader,
         subset_train_loader = subset_train_loader,
-        log_every=log_every,
-        eval_every=eval_every,
+        log_every=training_config.log_every,
+        eval_every=training_config.eval_every,
         max_val_batches=None,
         gradient_clipping=training_config.gradient_clipping,
         max_norm=training_config.max_norm,
         gradient_accumulation_steps= training_config.gradient_accumulation_steps,
         parameter_groups=parameter_groups,
         lr_schedule=lr_schedule,
-        checkpoint_manager=checkpoint_manager
+        bestmodel_checkpoint_manager=bestmodel_checkpoint_manager,
+        resumable_checkpoint_manager=resumable_checkpoint_manager
+
     )
     history_path = run_dir / "history.json"
     with history_path.open("w", encoding="utf-8") as file : 
@@ -307,7 +437,7 @@ def main() -> None:
     # Record the accelerator memory 
     accelerator_memory = accelerator_memory_snapshot(device)
 
-    # 9.b Checkpointing
+    # 9.b Checkpointing at the end of training
 
     # Construct and resolve the checkpoint path
 
@@ -386,8 +516,8 @@ def main() -> None:
             },
 
        "Training-Only Throughput": {
-            "Average training time/step" : train_seconds / num_steps,
-            "Training steps/second" : num_steps / train_seconds,
+            "Average training time/step" : train_seconds / training_config.num_steps,
+            "Training steps/second" : training_config.num_steps / train_seconds,
             "Training tokens/second" : tokens_seen[-1] / train_seconds
            
        },
@@ -445,8 +575,8 @@ def main() -> None:
         print(f"Training-subset evaluation time: {eval_train_seconds:.3f} s", file=report)
 
         # Training-only throughput
-        print(f"Average training time/step: {train_seconds / num_steps:.3f} s", file=report)
-        print(f"Training steps/second: {num_steps / train_seconds:.2f}", file=report)
+        print(f"Average training time/step: {train_seconds / training_config.num_steps:.3f} s", file=report)
+        print(f"Training steps/second: {training_config.num_steps / train_seconds:.2f}", file=report)
         print(f"Training tokens/second: {tokens_seen[-1] / train_seconds:.2f}", file=report)
 
         print("\n--- Validation History ---", file=report)

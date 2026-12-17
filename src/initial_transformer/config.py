@@ -9,6 +9,7 @@ PS: the pad_id parameter in ModelConfig is not used in the current implementatio
 from dataclasses import dataclass
 import torch
 import math
+from pathlib import Path
 
 ALLOWED_OPTIMIZERS = {"SGD", "Adam", "AdamW"} # List of supported optimizers for this project
 
@@ -97,12 +98,19 @@ class TrainingConfig: # this class defines the configuration parameters for the 
     gradient_clipping: bool = False
     max_norm: float  = 1.0
     gradient_accumulation_steps: int = 1
+    save_every: int = 10
+    keep_last_k: int = 3
+    start_step: int = 1
     def __post_init__(self):
 
         if self.optimizer_name not in ALLOWED_OPTIMIZERS:
             raise ValueError(f"Unsupported optimizer: {self.optimizer_name}. Choose from {ALLOWED_OPTIMIZERS}")
         if self.num_steps <= 0:
             raise ValueError("num_steps must be positive")
+        if type(self.start_step) is not int:
+            raise TypeError("start_step must be an integer.")
+        if self.start_step < 1 or self.start_step > self.num_steps:
+            raise ValueError(f"start_step must be in [1, {self.num_steps}].")
         if self.seed < 0:
             raise ValueError("seed must be non-negative")
         if self.train_eval_seed < 0:
@@ -121,6 +129,14 @@ class TrainingConfig: # this class defines the configuration parameters for the 
             raise TypeError("gradient_accumulation_steps must be an integer.")
         if self.gradient_accumulation_steps < 1:
             raise ValueError("gradient_accumulation_steps must be >= 1.")
+        if type(self.save_every) is not int:
+            raise TypeError("save_every must be an integer.")
+        if self.save_every <= 0:
+            raise ValueError("save_every must be positive.")
+        if type(self.keep_last_k) is not int:
+            raise TypeError("keep_last_k must be an integer.")
+        if self.keep_last_k <= 0:
+            raise ValueError("keep_last_k must be positive.")
         
 @dataclass
 class SchedulerConfig:
@@ -299,6 +315,9 @@ class Scheduler:
 @dataclass
 class RuntimeConfig:
     device: str = "auto"
+    is_fresh: bool = True
+    checkpoint_dir: str | Path | None = None
+
 
     def __post_init__(self):
         if self.device not in {"auto", "cpu", "cuda", "mps"}:
@@ -312,6 +331,12 @@ class RuntimeConfig:
                 self.device = "mps"
             else:
                 self.device = "cpu"
+        if type(self.is_fresh) is not bool:
+            raise TypeError("is_fresh must be a boolean (True or False)") 
+        if self.is_fresh == True and self.checkpoint_dir is not None:
+            raise ValueError('Invalid configuration.')
+        if self.is_fresh == False and self.checkpoint_dir is None:  
+            raise ValueError('Invalid configuration. Provide the checkpoint_directory.')
 
 
 @dataclass
