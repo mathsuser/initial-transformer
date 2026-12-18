@@ -162,6 +162,12 @@ class BestModelCheckpointingManager:
                         'optimizer_state_dict': self.optimizer.state_dict(),
                         'val_loss': val_loss,
                     }, checkpoint_path)
-            if self.best_checkpoint_path is not None:
-                os.remove(self.best_checkpoint_path)  # Remove previous best checkpoint
+            # if self.best_checkpoint_path is not None:
+            #    os.remove(self.best_checkpoint_path)  # Remove previous best checkpoint
             self.best_checkpoint_path = checkpoint_path
+
+
+# TODO: Implement dependency-aware checkpoint retention.
+# Delete historical best-model checkpoints only when they
+# are neither referenced by any retained resumable checkpoint
+# nor designated as the current best-model checkpoint.

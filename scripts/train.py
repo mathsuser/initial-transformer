@@ -5,6 +5,7 @@ import uuid
 from dataclasses import asdict
 import json
 import psutil
+import hashlib
 import os
 import torch
 from torch.utils.data import DataLoader
@@ -58,8 +59,9 @@ def _validate_run_dir(run_dir: str | Path ) ->  Path:
                 )
     return checkpoints[0]
 
-
-
+def _hash_file(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
 
 def _load_dataset(path_to_file: str | Path):
     path = Path(path_to_file)
@@ -78,6 +80,7 @@ def _save_config(
     runtime_config: RuntimeConfig,
     optimizer: torch.optim.Optimizer,
     dataset_metadata: dict,
+    dataset_hashes: dict,
     scheduler: Scheduler | None = None,
 ) -> Path:
     config = {
@@ -90,6 +93,7 @@ def _save_config(
             "optimizer_kwargs": optimizer.defaults,
         },
         "dataset": dataset_metadata,
+        "dataset_hashes": dataset_hashes,
     }
     if scheduler is not None:
         config["scheduler"] = {
@@ -143,7 +147,12 @@ def main() -> None:
         run_dir = Path(runtime_config.checkpoint_dir)
         checkpoint_file = _validate_run_dir(runtime_config.checkpoint_dir)
 
-
+    # Calculate the dataset hashes for integrity verification
+    dataset_hashes = {
+        "Training": _hash_file(DEFAULT_DATA_DIR / "Training.pt"),
+        "Validation": _hash_file(DEFAULT_DATA_DIR / "Validation.pt"),
+        "Test": _hash_file(DEFAULT_DATA_DIR / "Test.pt"),
+    }
 
     # 2. Load the Training, Validation and Test data: 
 
@@ -181,8 +190,6 @@ def main() -> None:
             micro_batch_size=4,
         )
 
-
-
         # Model configuration
 
         model_config = ModelConfig(
@@ -194,7 +201,6 @@ def main() -> None:
             max_seq_len=128,
             dropout=0.1,
         )
-
 
 
         # Training configuration including scheduler
@@ -235,6 +241,18 @@ def main() -> None:
         data_config = DataConfig(**saved_config["data"])
         model_config = ModelConfig(**saved_config["model"])
         training_config = TrainingConfig(**saved_config["training"])
+        loaded_dataset_hashes = saved_config["dataset_hashes"]
+
+        # Verify if the correct datasets are uploaded: 
+
+        for split, hash_value in dataset_hashes.items():
+            if dataset_hashes.keys() != loaded_dataset_hashes.keys():
+                raise ValueError("Dataset split mismatch.")
+            if split not in loaded_dataset_hashes:
+                raise ValueError(f"Missing dataset hash for {split} in the saved configuration.")
+            if loaded_dataset_hashes[split] != hash_value:
+                raise ValueError(f"Dataset hash mismatch for {split}. Expected: {loaded_dataset_hashes[split]}, Found: {hash_value}")
+
         schedule_config = None
         if "scheduler" in saved_config:
             scheduler_options = saved_config["scheduler"].copy()
@@ -374,6 +392,7 @@ def main() -> None:
                 optimizer=optimizer,
                 dataset_metadata=dataset_metadata,
                 scheduler=scheduler,
+                dataset_hashes=dataset_hashes
             )
         
     else:

@@ -1,3 +1,12 @@
+# TODO (low priority, non-blocking):
+# 1. Distinguish cumulative run-level timing and throughput metrics
+#    from session-level memory measurements.
+# 2. Persist the complete aggregated checkpoint duration independently
+#    of checkpoint serialization to prevent underreporting after resumption.
+# These limitations affect performance reporting, not computational
+# correctness or training dynamics.
+
+
 
 import torch
 import math
@@ -191,22 +200,23 @@ def train_steps(
 
         mean_loss = loss_sum / M_k  # to report downstream
 
+        # Check finite gradient norm before clipping (recalculate gradients independently from eval)
+
+        gradients = [
+            p.grad for p in model.parameters()
+            if p.grad is not None
+        ]
+        grad_norm = torch.nn.utils.get_total_norm(
+                gradients,
+                norm_type=2.0
+            ).item()
+        if not torch.isfinite(torch.tensor(grad_norm)):
+            raise ValueError(f"Gradient norm is NaN or Inf at step {step}.")
 
         # Periodic gradient norm tracking
         if eval_every is not None and (
             step % eval_every == 0 or step == num_steps
         ):
-
-
-            gradients = [
-                p.grad for p in model.parameters()
-                if p.grad is not None
-            ]
-
-            grad_norm = torch.nn.utils.get_total_norm(
-                    gradients,
-                    norm_type=2.0
-                ).item()
 
             history["grad_norm"].append(grad_norm)
             history["grad_steps"].append(step)
@@ -220,7 +230,7 @@ def train_steps(
                     for comp, params in parameter_groups.items()
                 }
 
-            
+        # Potential Refactoring of the gradiant calculation
         if gradient_clipping:
             clip_grad_norm_(model.parameters(), max_norm=max_norm)
 
