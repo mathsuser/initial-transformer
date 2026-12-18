@@ -9,6 +9,7 @@ from initial_transformer.data import NextTokenDataset
 from initial_transformer.model import DecoderOnlyTransformer
 from initial_transformer.training import train_steps
 from initial_transformer.inference import generate
+from training_helpers import make_empty_training_history
 
 
 def test_end_to_end_training_and_inference():
@@ -79,6 +80,7 @@ def test_end_to_end_training_and_inference():
         train_loader=train_loader,
         optimizer=optimizer,
         num_steps=3,
+        history=make_empty_training_history(),
         val_loader=val_loader,
         eval_every=2,
         log_every=3,

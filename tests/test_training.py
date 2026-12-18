@@ -9,6 +9,7 @@ import torch
 import math
 import pytest
 import copy
+from training_helpers import make_empty_training_history
 
 
 # 1. setup a training case
@@ -45,6 +46,7 @@ def _train_case_model(num_steps=3, eval_every=1,log_every=1):
         train_loader=train_batches,
         optimizer=optimizer,
         num_steps=train_cfg.num_steps,
+        history=make_empty_training_history(),
         val_loader=val_batches,
         log_every=train_cfg.log_every,
         eval_every=train_cfg.eval_every,
@@ -66,6 +68,7 @@ def test_training_dynamics():
         train_loader=train_batches,
         optimizer=optimizer,
         num_steps=train_cfg.num_steps,
+        history=make_empty_training_history(),
         val_loader=val_batches,
         log_every=train_cfg.log_every,
         eval_every=train_cfg.eval_every,
@@ -292,6 +295,7 @@ def test_gradient_accumulation_unequal_micro_batch_sizes():
                     train_loader=train_batches,
                     optimizer=optimizer_train,
                     num_steps=train_cfg.num_steps,
+                    history=make_empty_training_history(),
                     log_every=train_cfg.log_every,
                     eval_every=None,
                     gradient_accumulation_steps= 2
@@ -356,6 +360,7 @@ def test_gradient_accumulation_successive_accumulation_windows():
                         train_loader=train_batches,
                         optimizer=optimizer_train,
                         num_steps=train_cfg.num_steps,
+                        history=make_empty_training_history(),
                         log_every=train_cfg.log_every,
                         eval_every=None,
                         gradient_accumulation_steps= 2
@@ -427,6 +432,7 @@ def test_gradient_accumulation_epoch_handling():
                         train_loader=train_batches,
                         optimizer=optimizer,
                         num_steps=train_cfg.num_steps,
+                        history=make_empty_training_history(),
                         log_every=train_cfg.log_every,
                         eval_every=None,
                         gradient_accumulation_steps= 4
@@ -479,6 +485,7 @@ def test_gradient_accumulation_iterator_restart():
         train_loader=train_batches,
         optimizer=optimizer_train,
         num_steps=4,
+        history=make_empty_training_history(),
         log_every=1,
         eval_every=None,
         gradient_accumulation_steps=2,
@@ -540,6 +547,7 @@ def test_gradient_accumulation_failures():
                         train_loader=empty_train_batches,
                         optimizer=optimizer,
                         num_steps=train_cfg.num_steps,
+                        history=make_empty_training_history(),
                         log_every=train_cfg.log_every,
                         eval_every=None,
                         gradient_accumulation_steps= 2
@@ -550,6 +558,7 @@ def test_gradient_accumulation_failures():
                         train_loader=input_ids,
                         optimizer=optimizer_inf_loss,
                         num_steps=train_cfg.num_steps,
+                        history=make_empty_training_history(),
                         log_every=train_cfg.log_every,
                         eval_every=None,
                         gradient_accumulation_steps= 2
@@ -561,6 +570,7 @@ def test_gradient_accumulation_failures():
                             train_loader=train_loader,
                             optimizer=optimizer,
                             num_steps=train_cfg.num_steps,
+                            history=make_empty_training_history(),
                             log_every=train_cfg.log_every,
                             eval_every=None,
                             gradient_accumulation_steps= 2
@@ -590,6 +600,7 @@ def test_gradient_accumulation_behavior():
                     train_loader=train_micro_batches,
                     optimizer=optimizer_train,
                     num_steps=train_cfg.num_steps,
+                    history=make_empty_training_history(),
                     log_every=train_cfg.log_every,
                     eval_every=None,
                     gradient_accumulation_steps= 2
@@ -665,6 +676,7 @@ def test_gradient_accumulation_default_behavior():
                     train_loader=train_batches,
                     optimizer=optimizer_train,
                     num_steps=train_cfg.num_steps,
+                    history=make_empty_training_history(),
                     log_every=train_cfg.log_every,
                     eval_every=None,
                 )
@@ -746,6 +758,7 @@ def test_infinite_loss_behavior_naive():
             train_loader=train_batches,
             optimizer=optimizer,
             num_steps=train_cfg.num_steps,
+            history=make_empty_training_history(),
             val_loader=val_batches,
             log_every=train_cfg.log_every,
             eval_every=None,
@@ -769,6 +782,7 @@ def test_infinite_loss_behavior(monkeypatch):
             train_loader=train_batches,
             optimizer=optimizer,
             num_steps=1,
+            history=make_empty_training_history(),
             eval_every=None,
         )
 
@@ -804,6 +818,7 @@ def test_gradient_clipping_limits_optimizer_update():
         train_loader=train_batches,
         optimizer=optimizer,
         num_steps=1,
+        history=make_empty_training_history(),
         eval_every=1,
         gradient_clipping=True,
         max_norm=max_norm,
@@ -857,6 +872,7 @@ def test_training_with_scheduler():
         train_loader=train_batches,
         optimizer=optimizer_train,
         num_steps=num_steps,
+        history=make_empty_training_history(),
         lr_schedule=scheduler.get_schedule(),
         gradient_accumulation_steps=1,
     )

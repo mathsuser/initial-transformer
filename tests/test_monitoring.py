@@ -12,6 +12,7 @@ import initial_transformer.monitoring as monitoring_module
 import initial_transformer.training as training_module
 from types import SimpleNamespace
 from test_training import ControlledModel_1
+from training_helpers import make_empty_training_history
 # 1. setup a training case
 
 
@@ -48,6 +49,7 @@ def _train_case_model(num_steps=3, eval_every=1,log_every=1):
         train_loader=train_batches,
         optimizer=optimizer,
         num_steps=train_cfg.num_steps,
+        history=make_empty_training_history(),
         val_loader=val_batches,
         log_every=train_cfg.log_every,
         eval_every=train_cfg.eval_every,
@@ -418,6 +420,7 @@ def test_model_agnostic_monitoring():
         train_loader=train_batches,
         optimizer=optimizer,
         num_steps=2,
+        history=make_empty_training_history(),
         log_every=1,
         eval_every=1,
         parameter_groups=None,

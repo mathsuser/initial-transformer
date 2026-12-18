@@ -136,10 +136,12 @@ def main() -> None:
     
     # 1. Resolve the training mode: Fresh training or Resuming training
 
-    runtime_config = RuntimeConfig(device="auto", 
+    runtime_config = RuntimeConfig(device="cpu", 
                                        is_fresh=True,
                                        checkpoint_dir=None)
 
+
+    
     if runtime_config.is_fresh == True:
         run_dir = _create_run_dir()
 
@@ -210,16 +212,17 @@ def main() -> None:
             optimizer_kwargs=  {
                 "lr": 0.001,
             },
-            num_steps=1000,  # Provisional value pending calibration.
+            num_steps=100,  # Provisional value pending calibration.
             seed=42,
+            eval_every=10,
             train_eval_seed=42,
             train_eval_subset_size= 256,
             sampling_seed= 103,
             gradient_clipping= True,
             max_norm=0.4,
-            gradient_accumulation_steps=8,
-            save_every=100,
-            keep_last_k=3,
+            gradient_accumulation_steps=1,
+            save_every=25,
+            keep_last_k=5,
             start_step=1 # To override in resume mode. 
 
         )
@@ -233,6 +236,7 @@ def main() -> None:
             initial_lr= 0.0001,
             schedule_kwargs= {"end_lr": 0.0005}
         )
+        schedule_config = None
 
     else:
         with (run_dir / "config.json").open(encoding="utf-8") as file:
@@ -412,14 +416,6 @@ def main() -> None:
 
     reset_accelerator_peak_memory(device)
     
-    
-    # 8. Train the model WITH tracking
-
-    # Resolve resumable checkpointing;
-
-
-
-
 
     # 9.a Training
 

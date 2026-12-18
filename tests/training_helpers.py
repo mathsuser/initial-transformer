@@ -1,0 +1,22 @@
+def make_empty_training_history():
+    return {
+        "train_loss": [],
+        "eval_train_loss": [],
+        "train_tokens_seen": [],
+        "val_loss": [],
+        "val_perplexity": [],
+        "val_steps": [],
+        "val_tokens_seen": [],
+        "grad_norm": [],
+        "grad_steps": [],
+        "train_block_end_steps": [],
+        "train_block_seconds": [],
+        "val_eval_seconds": [],
+        "eval_train_seconds": [],
+        "block-wise-gradients": [],
+        "block-updates": [],
+        "block-wise-gradients-post-clipping": [],
+        "grad_norm-post-clipping": [],
+        "lr_scheduler": [],
+        "checkpoint_seconds": [],
+    }
