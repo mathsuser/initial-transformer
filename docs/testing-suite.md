@@ -27,6 +27,14 @@ The test suite described in this document concern the set of tests that have bee
     6. Gradient clipping test to check that an oversized global gradient norm is reduced to the configured limit and that the SGD update norm equals the learning rate times the clipped gradient norm;
     7. Learning-rate scheduling test to check that the recorded rates, training losses and final parameters match an independent SGD run using one batch per optimiser step.
 
+- The test_checkpointing tests cover the behaviour of resumable and best-model checkpoint managers. They include:
+    1. Checkpoint manager creation tests to check that the configured model, optimiser, data loader, history and retention settings are kept;
+    2. Saving frequency and retention tests to verify that checkpoints are saved only at the configured steps and that only the latest `keep_last_k` checkpoints remain;
+    3. Checkpoint restoration test to check that model and optimiser states, data-loader state, RNG states, training history, learning-rate schedule and best-model tracking are restored after the live states are modified;
+    4. Incompatible checkpoint state tests to verify that inconsistent histories, device configurations and learning-rate schedules produce the expected error messages;
+    5. Save failure test to verify that an existing valid checkpoint is preserved when writing a new checkpoint fails;
+    6. Best-model checkpoint tests to check that the first and improved validation losses are saved, model and optimiser states match, and equal or worse validation losses do not replace the current best checkpoint.
+
 - The test_lr_schedule tests cover the correctness of learning-rate schedules. They include:
     1. Decay policy tests to check that constant, exponential, linear, polynomial and cosine schedules produce the expected rates at each step without warm-up;
     2. Warm-up test to check the transition from linear warm-up to constant and linear decay;

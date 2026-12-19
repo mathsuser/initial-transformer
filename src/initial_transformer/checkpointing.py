@@ -3,7 +3,6 @@ import torch
 from pathlib import Path
 
 
-
 class ResumableCheckpointManager:
     def __init__(
     self,
@@ -132,11 +131,6 @@ class ResumableCheckpointManager:
 
 
             
-
-
-
-
-
 
 class BestModelCheckpointingManager:
     """"
