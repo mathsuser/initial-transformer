@@ -1,0 +1,39 @@
+runtime:
+  device: cpu
+
+data:
+  context_length: 128
+  train_stride: 128
+  val_stride: 128
+  micro_batch_size: 4
+
+model:
+  d_model: 128
+  n_heads: 4
+  n_layers: 2
+  d_ff: 512
+  max_seq_len: 128
+  dropout: 0.1
+  positional: sinusoidal
+  activation: gelu
+  scale_embeddings: false
+  pad_id: null
+
+training:
+  optimizer_name: Adam
+  optimizer_kwargs:
+    lr: 0.001
+  num_steps: 100
+  seed: 42
+  eval_every: 25
+  log_every: 10
+  train_eval_seed: 42
+  train_eval_subset_size: 256
+  sampling_seed: 103
+  gradient_clipping: true
+  max_norm: 0.4
+  gradient_accumulation_steps: 1
+  save_every: 25
+  keep_last_k: 2
+
+scheduler: null

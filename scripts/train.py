@@ -4,6 +4,7 @@ import time
 import uuid
 from dataclasses import asdict
 import json
+import yaml
 import psutil
 import hashlib
 import os
@@ -26,11 +27,40 @@ from initial_transformer.monitoring import (
     estimate_transformer_flops,
     estimated_flops_per_second,
     make_parameter_groups)
-
+import argparse
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data" / "tiny-shakespeare"
+BASELINE_CONFIG_PATH = Path(PROJECT_ROOT / "configs" / "development_baseline.yaml")
 
 
+def _load_config(config_path: str | Path = BASELINE_CONFIG_PATH) -> dict:
+    with open(config_path, "r", encoding="utf-8") as file:
+        config = yaml.safe_load(file)    
+    return config    
+
+def _validate_config(config: dict):
+    if not isinstance(config, dict):
+        raise TypeError(f"Loaded configuration must be a dictionary, got {type(config).__name__}.")
+    expected_keys = set(["runtime", "data", "model", "training", "scheduler"])
+    actual_keys = set(config.keys())
+    unexpected = actual_keys - expected_keys
+    missing = expected_keys - actual_keys
+    if missing or unexpected:
+        raise ValueError(f"Missing keys: {missing}. Unexpected keys: {unexpected}.")    
+    for key in config: 
+        if key == "scheduler":
+            if not isinstance(config[key], (dict, type(None))):
+                raise TypeError(f"{key} must be a dictionary or None, got {type(config[key]).__name__}.")
+        else: 
+            if not isinstance(config[key], dict):
+                raise TypeError(f"{key} must be a dictionary, got {type(config[key]).__name__}.")
+
+
+def _parse_json_dict(value: str) -> dict:
+    parsed = json.loads(value)
+    if not isinstance(parsed, dict):
+        raise argparse.ArgumentTypeError("Expected a JSON object.")
+    return parsed
 
 def _create_run_dir(base_dir: str = "runs") -> Path:
 
@@ -128,22 +158,180 @@ def _save_model_profile(run_dir: Path, model: torch.nn.Module, flops : dict) -> 
 # ==========================================
 
 def main() -> None:
-    # Within main() so importing the script does not create directories. 
 
 
-    # Create a run repo to save the run artifacts
+    parser = argparse.ArgumentParser(
+        description="Train a model using YAML configuration and CLI overrides.",
+        epilog=(
+            "Fresh mode: CLI overrides YAML; omitted options preserve YAML. "
+            "Resume mode: restores saved configuration and checkpoint state; requires "
+            "--run-dir, disallows training overrides, and requires a matching device. "
+            "Scheduler mode is omitted by default. 'enable' replaces scheduler settings "
+            "using the documented activation defaults; 'disable' sets the scheduler to "
+            "none. Scheduler fields require a scheduler mode. Dictionary arguments use "
+            "JSON objects."
+        ),
+    )
+    parser.add_argument(
+        "--mode",
+        default="fresh",
+        choices=["fresh", "resume"],
+        help="Training mode (default: fresh).",
+    )
+    parser.add_argument(
+        "--run-dir",
+        help=( "Fresh mode: base output directory relative to the project root "
+            "(default: runs). Resume mode: existing run directory (required).")
+        )
+    parser.add_argument("--config", 
+                        type = Path, 
+                        default=BASELINE_CONFIG_PATH, 
+                        help=("Path to YAML configuration file (default: development_baseline.yaml)."
+                              "Prohibited in resume mode; YAML is loaded from the configs directory."))
+    parser.add_argument(
+        "--device",
+        default=None,
+        choices=["cpu", "cuda", "mps", "auto"],
+        help="Runtime device override. Omit to use YAML; auto selects the default device.",
+    )
+    parser.add_argument(
+        "--micro-batch-size",
+        type=int,
+        default=None,
+        help="Data micro-batch size override. Omit to use YAML.",
+    )
+    parser.add_argument(
+        "--optimizer-name",
+        default=None,
+        choices=["SGD", "Adam", "AdamW"],
+        help="Optimizer type override. Omit to use YAML.",
+    )
+    parser.add_argument(
+        "--optimizer-kwargs",
+        type=_parse_json_dict,
+        default=None,
+        metavar="JSON",
+        help="Optimizer options as a JSON object; supplied keys override YAML keys.",
+    )
+    parser.add_argument(
+        "--num-steps",
+        type=int,
+        default=None,
+        help="Number of training steps override. Omit to use YAML.",
+    )
+    parser.add_argument(
+        "--gradient-clipping",
+        default=None,
+        choices=["true", "false"],
+        metavar="{true,false}",
+        help="Enable or disable gradient clipping. Omit to use YAML.",
+    )
+    parser.add_argument(
+        "--max-norm",
+        type=float,
+        default=None,
+        help="Gradient clipping maximum norm override. Omit to use YAML.",
+    )
+    parser.add_argument(
+        "--gradient-accumulation-steps",
+        type=int,
+        default=None,
+        help="Gradient accumulation steps override. Omit to use YAML.",
+    )
+    parser.add_argument(
+        "--scheduler-mode",
+        default=None,
+        choices=["enable", "disable"],
+        help="Enable a new scheduler configuration or disable scheduling. Omit to preserve YAML.",
+    )
+    parser.add_argument(
+        "--schedule",
+        default=None,
+        choices=["constant", "exponential", "linear", "polynomial", "cosine"],
+        help="Decay policy used when enabling a scheduler; CLI activation default: cosine.",
+    )
+    parser.add_argument(
+        "--schedule-kwargs",
+        type=_parse_json_dict,
+        default=None,
+        metavar="JSON",
+        help="Scheduler options as a JSON object. When enabling, replaces CLI defaults; "
+        'cosine defaults to {"end_lr": 0.00001}.',
+    )
+    parser.add_argument(
+        "--warm-up",
+        default=None,
+        choices=["true", "false"],
+        metavar="{true,false}",
+        help="Enable or disable scheduler warm-up; CLI activation default: true.",
+    )
+    parser.add_argument(
+        "--warm-up-duration",
+        type=int,
+        default=None,
+        help="Warm-up steps when enabling a scheduler; CLI activation default: 10.",
+    )
+    parser.add_argument(
+        "--initial-lr",
+        type=float,
+        default=None,
+        help="Warm-up initial learning rate when enabling a scheduler; "
+        "CLI activation default: 0.00001.",
+    )
+    parser.add_argument(
+        "--peak-lr",
+        type=float,
+        default=None,
+        help="Scheduler peak learning rate; when enabling, defaults to optimizer LR.",
+    )
+    
+    args = parser.parse_args()
+
+    # 1. Validation of parsed arguments:
+    
+    if args.mode == "resume" and args.run_dir is None: 
+        parser.error("--run-dir must be provided in resume mode.")
+
+    is_fresh = True
+    base_dir = "runs"
+    checkpoint_dir = None
+    if args.mode == "resume":
+        is_fresh = False
+        checkpoint_dir = args.run_dir
+        for arg, value in vars(args).items():
+            if arg not in ["mode", "run_dir", "device"] and value is not None:
+                flag = "--" + arg.replace("_", "-")
+                parser.error(f"{flag} must not be supplied in resume mode.")
+                
+    elif args.run_dir is not None:
+        base_dir = args.run_dir
 
     
-    # 1. Resolve the training mode: Fresh training or Resuming training
+    # 2. Load and validate the configuration files: yaml config files for fresh mode or saved json config for resume mode
+    
+    # Validate the yaml configuration
+    if is_fresh == True:
+        if args.config is not None: 
+            config = _load_config(args.config)
+        else: 
+            config = _load_config()
+        _validate_config(config=config)
 
-    runtime_config = RuntimeConfig(device="cpu", 
-                                       is_fresh=True,
-                                       checkpoint_dir=None)
+    else: 
+        with (checkpoint_dir / "config.json").open(encoding="utf-8") as file:
+            saved_config = json.load(file)    
+
+    
+    # 1. Resolve the runtime config from inputs
+
+    runtime_config = RuntimeConfig(**config["runtime"], 
+                                       is_fresh=is_fresh,
+                                       checkpoint_dir=checkpoint_dir)
 
 
     
     if runtime_config.is_fresh == True:
-        run_dir = _create_run_dir()
+        run_dir = _create_run_dir(base_dir)
 
     else: 
         run_dir = Path(runtime_config.checkpoint_dir)
@@ -184,59 +372,25 @@ def main() -> None:
     if runtime_config.is_fresh:
         # Data configuration
 
-        data_config = DataConfig(
-            train_fraction=dataset_metadata["train_fraction"],
-            context_length=128,
-            train_stride=128,
-            val_stride=128,
-            micro_batch_size=4,
-        )
+        data_config = DataConfig(**config["data"])
 
         # Model configuration
 
-        model_config = ModelConfig(
-            vocab_size=len(tokenizer),
-            d_model=128,
-            n_heads=4,
-            n_layers=2,
-            d_ff=512,
-            max_seq_len=128,
-            dropout=0.1,
-        )
+        model_config = ModelConfig(**config["model"], vocab_size=len(tokenizer))
 
 
         # Training configuration including scheduler
 
-        training_config = TrainingConfig(
-            optimizer_name= "Adam",
-            optimizer_kwargs=  {
-                "lr": 0.001,
-            },
-            num_steps=100,  # Provisional value pending calibration.
-            seed=42,
-            eval_every=10,
-            train_eval_seed=42,
-            train_eval_subset_size= 256,
-            sampling_seed= 103,
-            gradient_clipping= True,
-            max_norm=0.4,
-            gradient_accumulation_steps=1,
-            save_every=25,
-            keep_last_k=5,
-            start_step=1 # To override in resume mode. 
+        training_config = TrainingConfig(**config["training"])
 
+
+        scheduler_options = config["scheduler"]
+        schedule_config = (
+            SchedulerConfig(**scheduler_options)
+            if scheduler_options is not None
+            else None
         )
-
-
-        schedule_config = SchedulerConfig(
-            schedule="cosine",
-            warm_up=True,
-            warm_up_duration= 300,
-            peak_lr=0.001,
-            initial_lr= 0.0001,
-            schedule_kwargs= {"end_lr": 0.0005}
-        )
-        schedule_config = None
+        
 
     else:
         with (run_dir / "config.json").open(encoding="utf-8") as file:
