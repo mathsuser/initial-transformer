@@ -36,4 +36,11 @@ training:
   save_every: 25
   keep_last_k: 2
 
-scheduler: null
+scheduler:
+  schedule: cosine
+  schedule_kwargs:
+    end_lr: 0.00001
+  warm_up: true
+  warm_up_duration: 10
+  initial_lr: 0.00001
+  peak_lr: null

@@ -153,16 +153,11 @@ def _save_model_profile(run_dir: Path, model: torch.nn.Module, flops : dict) -> 
     
     return model_profile_path
 
-# ==========================================
-# 2. Main Execution Pipeline
-# ==========================================
 
-def main() -> None:
-
-
+def parse_cli_args() ->argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Train a model using YAML configuration and CLI overrides.",
-        epilog=(
+            description="Train a model using YAML configuration and CLI overrides.",
+            epilog=(
             "Fresh mode: CLI overrides YAML; omitted options preserve YAML. "
             "Resume mode: restores saved configuration and checkpoint state; requires "
             "--run-dir, disallows training overrides, and requires a matching device. "
@@ -170,7 +165,7 @@ def main() -> None:
             "using the documented activation defaults; 'disable' sets the scheduler to "
             "none. Scheduler fields require a scheduler mode. Dictionary arguments use "
             "JSON objects."
-        ),
+            ),
     )
     parser.add_argument(
         "--mode",
@@ -185,7 +180,7 @@ def main() -> None:
         )
     parser.add_argument("--config", 
                         type = Path, 
-                        default=BASELINE_CONFIG_PATH, 
+                        default=None, 
                         help=("Path to YAML configuration file (default: development_baseline.yaml)."
                               "Prohibited in resume mode; YAML is loaded from the configs directory."))
     parser.add_argument(
@@ -284,67 +279,79 @@ def main() -> None:
         default=None,
         help="Scheduler peak learning rate; when enabling, defaults to optimizer LR.",
     )
-    
+
     args = parser.parse_args()
 
-    # 1. Validation of parsed arguments:
+    # Validation of parsed arguments
+
     
-    if args.mode == "resume" and args.run_dir is None: 
-        parser.error("--run-dir must be provided in resume mode.")
+    if args.mode == "resume":
+        if args.run_dir is None: 
+            parser.error("--run-dir must be provided in resume mode.")
+        else:
+            for arg, value in vars(args).items():
+                if arg not in ["mode", "run_dir", "device"] and value is not None:
+                    flag = "--" + arg.replace("_", "-")
+                    parser.error(f"{flag} must not be supplied in resume mode.")
+            
+    
+    return args
+
+
+# ==========================================
+# 2. Main Execution Pipeline
+# ==========================================
+
+def main() -> None:
+
+
+    # 1. Parse and validate execution inputs
+    args = parse_cli_args()
+
+    
+     # 2. Resolve configuration and run location and the runtime configuration
 
     is_fresh = True
-    base_dir = "runs"
-    checkpoint_dir = None
-    if args.mode == "resume":
-        is_fresh = False
-        checkpoint_dir = args.run_dir
-        for arg, value in vars(args).items():
-            if arg not in ["mode", "run_dir", "device"] and value is not None:
-                flag = "--" + arg.replace("_", "-")
-                parser.error(f"{flag} must not be supplied in resume mode.")
-                
-    elif args.run_dir is not None:
-        base_dir = args.run_dir
-
-    
-    # 2. Load and validate the configuration files: yaml config files for fresh mode or saved json config for resume mode
-    
-    # Validate the yaml configuration
-    if is_fresh == True:
+    if args.mode == "fresh":
+        # Load and validate YAML.
         if args.config is not None: 
             config = _load_config(args.config)
         else: 
             config = _load_config()
         _validate_config(config=config)
-
-    else: 
+        base_dir = Path("runs")
+        if args.run_dir is not None:
+            base_dir = Path(args.run_dir)
+        # Resolve the run location. 
+        
+        run_dir = _create_run_dir(base_dir)   
+        # Instantiate the runtime config
+        runtime_config = RuntimeConfig(**config["runtime"], 
+                                               is_fresh=is_fresh,
+                                               checkpoint_dir=None) 
+            
+    else:
+        is_fresh = False
+        # Load and validate persisted JSON.
+        checkpoint_dir = Path(args.run_dir)
         with (checkpoint_dir / "config.json").open(encoding="utf-8") as file:
-            saved_config = json.load(file)    
+            saved_config = json.load(file) 
+        # Instantiate the runtime config  
 
-    
-    # 1. Resolve the runtime config from inputs
+        saved_config["runtime"]["is_fresh"] = False
+        saved_config["runtime"]["checkpoint_dir"] = checkpoint_dir
+        runtime_config = RuntimeConfig(**saved_config["runtime"])
 
-    runtime_config = RuntimeConfig(**config["runtime"], 
-                                       is_fresh=is_fresh,
-                                       checkpoint_dir=checkpoint_dir)
+        run_dir = checkpoint_dir
+        checkpoint_file = _validate_run_dir(runtime_config.checkpoint_dir)  
 
+    # 2. Calculate the dataset hashes for integrity verification, Load the Training, Validation and Test data: 
 
-    
-    if runtime_config.is_fresh == True:
-        run_dir = _create_run_dir(base_dir)
-
-    else: 
-        run_dir = Path(runtime_config.checkpoint_dir)
-        checkpoint_file = _validate_run_dir(runtime_config.checkpoint_dir)
-
-    # Calculate the dataset hashes for integrity verification
     dataset_hashes = {
-        "Training": _hash_file(DEFAULT_DATA_DIR / "Training.pt"),
-        "Validation": _hash_file(DEFAULT_DATA_DIR / "Validation.pt"),
-        "Test": _hash_file(DEFAULT_DATA_DIR / "Test.pt"),
-    }
-
-    # 2. Load the Training, Validation and Test data: 
+            "Training": _hash_file(DEFAULT_DATA_DIR / "Training.pt"),
+            "Validation": _hash_file(DEFAULT_DATA_DIR / "Validation.pt"),
+            "Test": _hash_file(DEFAULT_DATA_DIR / "Test.pt"),
+        }
 
     splits = {
     "Training": _load_dataset(DEFAULT_DATA_DIR/ "Training.pt"),
@@ -370,13 +377,16 @@ def main() -> None:
     # 3. Resolve the configurations for fresh and resumed training
 
     if runtime_config.is_fresh:
+        
         # Data configuration
 
-        data_config = DataConfig(**config["data"])
+        data_config = DataConfig(**config["data"], 
+                                 train_fraction= dataset_metadata["train_fraction"])
 
         # Model configuration
 
-        model_config = ModelConfig(**config["model"], vocab_size=len(tokenizer))
+        model_config = ModelConfig(**config["model"], 
+                                   vocab_size=len(tokenizer))
 
 
         # Training configuration including scheduler
@@ -393,9 +403,6 @@ def main() -> None:
         
 
     else:
-        with (run_dir / "config.json").open(encoding="utf-8") as file:
-            saved_config = json.load(file)
-
         data_config = DataConfig(**saved_config["data"])
         model_config = ModelConfig(**saved_config["model"])
         training_config = TrainingConfig(**saved_config["training"])
@@ -403,13 +410,16 @@ def main() -> None:
 
         # Verify if the correct datasets are uploaded: 
 
+        if dataset_hashes.keys() != loaded_dataset_hashes.keys():
+            raise ValueError("Dataset split mismatch.")
+
         for split, hash_value in dataset_hashes.items():
-            if dataset_hashes.keys() != loaded_dataset_hashes.keys():
-                raise ValueError("Dataset split mismatch.")
-            if split not in loaded_dataset_hashes:
-                raise ValueError(f"Missing dataset hash for {split} in the saved configuration.")
             if loaded_dataset_hashes[split] != hash_value:
-                raise ValueError(f"Dataset hash mismatch for {split}. Expected: {loaded_dataset_hashes[split]}, Found: {hash_value}")
+                raise ValueError(
+                    f"Dataset hash mismatch for {split}. "
+                    f"Expected: {loaded_dataset_hashes[split]}, "
+                    f"Found: {hash_value}"
+                )
 
         schedule_config = None
         if "scheduler" in saved_config:
