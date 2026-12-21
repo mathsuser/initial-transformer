@@ -27,6 +27,12 @@ The test suite described in this document concern the set of tests that have bee
     6. Gradient clipping test to check that an oversized global gradient norm is reduced to the configured limit and that the SGD update norm equals the learning rate times the clipped gradient norm;
     7. Learning-rate scheduling test to check that the recorded rates, training losses and final parameters match an independent SGD run using one batch per optimiser step.
 
+- The test_main tests cover the CLI parsing and configuration override behaviour. They include:
+    1. CLI parsing tests to check default values, valid arguments, resume-mode requirements, rejected resume overrides, JSON and numerical argument types, and expected error messages;
+    2. Configuration validation tests to check the required sections, section types, and acceptance of a `None` scheduler;
+    3. Override tests to verify that omitted arguments preserve the YAML configuration, explicit values replace it, and optimizer options merge while retaining unspecified keys;
+    4. Scheduler tests to check activation defaults replace YAML scheduler values, explicit scheduler settings are applied, enable and disable modes behave as expected, and invalid scheduler arguments are rejected.
+
 - The test_checkpointing tests cover the behaviour of resumable and best-model checkpoint managers. They include:
     1. Checkpoint manager creation tests to check that the configured model, optimiser, data loader, history and retention settings are kept;
     2. Saving frequency and retention tests to verify that checkpoints are saved only at the configured steps and that only the latest `keep_last_k` checkpoints remain;
