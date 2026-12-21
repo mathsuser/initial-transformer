@@ -298,13 +298,123 @@ def parse_cli_args() ->argparse.Namespace:
     return args
 
 
+def _resolve_cli_overrides(
+    config: dict,
+    args: argparse.Namespace,
+) -> None:
+
+    # Resolve CLI overrides against the YAML configuration.
+
+    # Runtime override
+    if args.device is not None:
+        config["runtime"]["device"] = args.device
+
+    # Data override
+    if args.micro_batch_size is not None:
+        config["data"]["micro_batch_size"] = args.micro_batch_size
+
+    # Training scalar overrides
+    for override in [
+        "optimizer_name",
+        "num_steps",
+        "max_norm",
+        "gradient_accumulation_steps",
+    ]:
+        override_value = getattr(args, override)
+        if override_value is not None:
+            config["training"][override] = override_value
+
+    # Gradient clipping boolean conversion
+    if args.gradient_clipping is not None:
+        config["training"]["gradient_clipping"] = (
+            args.gradient_clipping == "true"
+        )
+
+    # Optimizer dictionary merging
+    optimizer_kwargs_override = args.optimizer_kwargs
+
+    if optimizer_kwargs_override is not None:
+        if (
+            "optimizer_kwargs" not in config["training"]
+            or config["training"]["optimizer_kwargs"] is None
+        ):
+            config["training"]["optimizer_kwargs"] = {}
+
+        elif not isinstance(config["training"]["optimizer_kwargs"], dict):
+            raise TypeError("optimizer_kwargs must be a dictionary.")
+
+        config["training"]["optimizer_kwargs"].update(
+            optimizer_kwargs_override
+        )
+
+    # Scheduler mode validation
+    scheduler_fields = [
+        "schedule",
+        "schedule_kwargs",
+        "warm_up",
+        "warm_up_duration",
+        "initial_lr",
+        "peak_lr",
+    ]
+
+    if args.scheduler_mode != "enable" and any(
+        getattr(args, field) is not None
+        for field in scheduler_fields
+    ):
+        raise ValueError(
+            "Scheduler fields require --scheduler-mode enable."
+        )
+
+    # Scheduler resolution
+    if args.scheduler_mode is None:
+        # Preserve the YAML scheduler configuration.
+        pass
+
+    elif args.scheduler_mode == "disable":
+        config["scheduler"] = None
+
+    elif args.scheduler_mode == "enable":
+        # Replace the YAML scheduler with activation defaults.
+        config["scheduler"] = {
+            "schedule": "cosine",
+            "schedule_kwargs": {},
+            "warm_up": True,
+            "warm_up_duration": 10,
+            "initial_lr": 0.00001,
+            "peak_lr": None,
+        }
+
+        # Apply scalar overrides.
+        for override in [
+            "schedule",
+            "warm_up_duration",
+            "initial_lr",
+            "peak_lr",
+        ]:
+            override_value = getattr(args, override)
+            if override_value is not None:
+                config["scheduler"][override] = override_value
+
+        # Warm-up boolean conversion.
+        if args.warm_up is not None:
+            config["scheduler"]["warm_up"] = (
+                args.warm_up == "true"
+            )
+
+        # Resolve schedule_kwargs based on the effective schedule.
+        if args.schedule_kwargs is not None:
+            config["scheduler"]["schedule_kwargs"] = args.schedule_kwargs
+
+        elif config["scheduler"]["schedule"] == "cosine":
+            config["scheduler"]["schedule_kwargs"] = {
+                "end_lr": 0.00001
+            }
+
 # ==========================================
 # 2. Main Execution Pipeline
 # ==========================================
 
 def main() -> None:
-
-
     # 1. Parse and validate execution inputs
     args = parse_cli_args()
 
@@ -319,6 +429,10 @@ def main() -> None:
         else: 
             config = _load_config()
         _validate_config(config=config)
+        _resolve_cli_overrides(config=config, 
+                               args = args)
+
+
         base_dir = Path("runs")
         if args.run_dir is not None:
             base_dir = Path(args.run_dir)
@@ -338,9 +452,15 @@ def main() -> None:
             saved_config = json.load(file) 
         # Instantiate the runtime config  
 
+
         saved_config["runtime"]["is_fresh"] = False
         saved_config["runtime"]["checkpoint_dir"] = checkpoint_dir
+
+        if args.device is not None:
+            saved_config["runtime"]["device"] = args.device
+
         runtime_config = RuntimeConfig(**saved_config["runtime"])
+
 
         run_dir = checkpoint_dir
         checkpoint_file = _validate_run_dir(runtime_config.checkpoint_dir)  

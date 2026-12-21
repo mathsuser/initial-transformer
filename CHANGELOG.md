@@ -1,5 +1,30 @@
 # Changelog
 
+## [Unreleased]
+
+### Training and checkpointing
+- Added resumable checkpoints that preserve model, optimiser, data-loader, random-number-generator, training-history and scheduler state.
+- Added configurable checkpoint frequency and retention, checkpoint compatibility checks and best-model state restoration.
+
+### Configuration and CLI
+- Added YAML-based training configuration and CLI overrides for fresh runs.
+- Added fresh and resume modes, including the ability to select a fresh-run output directory or resume an existing run.
+- Documented the CLI configuration contract and expanded checkpointing test coverage.
+
+## [v0.3.0] — 2026-12-15
+
+### Training dynamics
+- Added support for SGD, Adam and AdamW with configurable optimiser options.
+- Added gradient accumulation, gradient clipping, block-wise gradient and update norms, and visualisation of clipped gradients.
+- Separated sampling randomness from model initialisation and dropout randomness.
+
+### Learning-rate scheduling
+- Added constant, exponential, linear, polynomial and cosine decay policies with optional warm-up.
+- Integrated scheduler configuration, validation, training-history recording and schedule visualisation.
+
+### Checkpointing
+- Added best-model checkpointing based on validation loss.
+
 ## [v0.2.0] — 2026-12-02
 
 ### Data engineering
